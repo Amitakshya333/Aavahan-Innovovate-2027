@@ -118,6 +118,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(BG, 20, 42);
+  let fogMix = 0;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = env; scene.environmentIntensity = 0.3;
@@ -317,7 +318,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // A palace is taller than wide, so a portrait screen frames it without backing off for width.
   const fit = () => aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
   const overview = () => ({ tx: 0, ty: 0, tz: 0.25, tilt: 0.56, dist: 12.4 * Math.max(1, 1.78 / aspect), yaw: 0 });
-  const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.98, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
+  const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.84, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
   Object.assign(rig, overview(), { dist: overview().dist * 1.18, tilt: 0.3 });
   const moveRig = (to, duration = 1.8, arc = 0) => {
     rigTween?.kill(); const from = { ...rig }, prog = { p: 0 };
@@ -516,6 +517,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
     if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
     applyInset(); placeCamera();
+    // Palace view: fog closes in just behind the palace so the far table edge melts into the dark.
+    { const d = rig.dist * zoom.v, f = activeId ? 1 : 0; fogMix += (f - fogMix) * Math.min(1, dt * 2);
+      scene.fog.near = 20 + (d + 0.3 - 20) * fogMix; scene.fog.far = 42 + (d + 2 - 42) * fogMix; }
     if (shake > 0.01) { camera.position.y += (rnd() - 0.5) * shake * 0.012; camera.position.x += (rnd() - 0.5) * shake * 0.008; }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();
