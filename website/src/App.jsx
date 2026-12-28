@@ -44,7 +44,7 @@ export default function App() {
   }, [intro, full, stage]);
   useEffect(() => { const l = lenis.current, open = event || register; open ? l?.stop() : l?.start(); document.documentElement.classList.toggle('locked', !!open); }, [event, register]);
 
-  const goTo = useCallback(id => { const el = document.getElementById(id); if (!el) return; lenis.current ? lenis.current.scrollTo(el, { duration: id === 'kingdoms' && scrollY < innerHeight ? 7 : 1.4, easing: x => x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2 }) : el.scrollIntoView(); }, []);
+  const goTo = useCallback(id => { const el = document.getElementById(id); if (!el) return; lenis.current ? lenis.current.scrollTo(el, { duration: id === 'kingdoms' && scrollY < innerHeight ? 3 : 1.4, easing: x => x < .5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2 }) : el.scrollIntoView(); }, []);
   // Arriving from another page with an address such as /#events.
   useEffect(() => { const id = location.hash.slice(1); if (id) { const t = setTimeout(() => { const el = document.getElementById(id); lenis.current ? lenis.current.scrollTo(el, { immediate: true, force: true }) : el?.scrollIntoView(); }, 120); return () => clearTimeout(t); } }, []);
   const showEvents = useCallback(({ kingdom = 'all', group } = {}) => { setFilter({ kingdom, q: '' }); setRegister(false); setTimeout(() => goTo(group ? `group-${group}` : 'events'), 420); }, [goTo]);

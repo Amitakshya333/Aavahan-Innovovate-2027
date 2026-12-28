@@ -52,11 +52,12 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
   }, []);
 
   useEffect(() => { if (built) map.current?.build(fastBuild); }, [built, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Insets first: the palace framing reads them when a kingdom is chosen.
+  useEffect(() => { map.current?.setInset(inset); }, [inset?.top, inset?.right, inset?.bottom, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { map.current?.setActive(activeId); }, [activeId, ready]);
   useEffect(() => { map.current?.setHover(hoverId); }, [hoverId, ready]);
   useEffect(() => { map.current?.setFocusEvent(focusEvent); }, [focusEvent, ready]);
 
-  useEffect(() => { map.current?.setInset(inset); }, [inset?.top, inset?.right, inset?.bottom, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!ready) return;
     const onKey = (e) => {

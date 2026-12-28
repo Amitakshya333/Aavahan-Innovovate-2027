@@ -26,8 +26,6 @@ const STYLES = {
   gold: { stone: 0xc4a77a, roof: 0xc9a24a, roof2: 'dome', lamp: 0xffc070, metal: true },
   crimson: { stone: 0xa05a48, roof: 0xb98d48, roof2: 'cone', lamp: 0xffb060, metal: true },
 };
-// Candles painted in the table's corners (map %), so their light can flicker.
-const CANDLES = [[12.5, 13.9], [86.3, 13.2], [9.2, 82.6], [89.7, 81.3]];
 
 function hours(time) {
   const t = [...time.matchAll(/(\d+):(\d+)\s*(AM|PM)/g)].map(([, h, m, ap]) => (+h % 12) + (ap === 'PM' ? 12 : 0) + +m / 60);
@@ -107,9 +105,107 @@ function triplanar(mat, tex, scale, bump = 0.9) {
 }
 
 
+// The painting is a top-down map of one continent in a dark sea that reaches every edge of the image.
+// The board sets it in an endless sea of the same colour (see endlessMap), so the map has no edge.
+const MAP_EDGE = { x0: 0, x1: 1, y0: 0, y1: 1 }; // glow overlay fades out inside these image bounds
+// Average linear sea colour along the painting's border, so the generated sea meets it seamlessly.
+const SEA = [0.0044, 0.0157, 0.0229];
+
+// Board material: the painting in the middle, its border dissolving over a band into an endless,
+// slowly moving sea of the same colour; the far sea sinks into BG. mat.userData.sea.value is the clock.
+function endlessMap(mat, w, h, bg, tint = 1) {
+  const sea = { value: 0 }; mat.userData.sea = sea;
+  const c = SEA.map(v => (v * tint).toFixed(5)).join(', ');
+  const img = mat.map.image, texSize = new THREE.Vector2(img.width || 4096, img.height || 2304);
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.bgTone = { value: new THREE.Color(bg) }; sh.uniforms.seaTime = sea; sh.uniforms.texSize = { value: texSize };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 bgTone;
+uniform float seaTime;
+uniform vec2 texSize;
+// Catmull-Rom bicubic in 9 bilinear taps: on close zoom the painting stays smooth and keeps
+// its edges instead of showing the bilinear texel grid.
+vec4 sampleBicubic(sampler2D t, vec2 uv) {
+  vec2 sp = uv * texSize, tp = floor(sp - 0.5) + 0.5, f = sp - tp;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2, t0 = (tp - 1.0) / texSize, t3 = (tp + 2.0) / texSize, t12 = (tp + w2 / w12) / texSize;
+  vec4 r = vec4(0.0);
+  r += texture2D(t, vec2(t0.x, t0.y)) * w0.x * w0.y + texture2D(t, vec2(t12.x, t0.y)) * w12.x * w0.y + texture2D(t, vec2(t3.x, t0.y)) * w3.x * w0.y;
+  r += texture2D(t, vec2(t0.x, t12.y)) * w0.x * w12.y + texture2D(t, vec2(t12.x, t12.y)) * w12.x * w12.y + texture2D(t, vec2(t3.x, t12.y)) * w3.x * w12.y;
+  r += texture2D(t, vec2(t0.x, t3.y)) * w0.x * w3.y + texture2D(t, vec2(t12.x, t3.y)) * w12.x * w3.y + texture2D(t, vec2(t3.x, t3.y)) * w3.x * w3.y;
+  return max(r, 0.0);
+}
+const vec2 board = vec2(${w.toFixed(1)}, ${h.toFixed(1)});
+const vec3 seaBase = vec3(${c});
+float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y);
+}
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }`)
+      .replace('#include <map_fragment>', `
+  vec2 muv = clamp(vMapUv, 0.0, 1.0);
+  // Texels per screen pixel: below 1 the painting is magnified (zoomed in).
+  vec2 tpp = fwidth(vMapUv) * texSize; float mag = 1.0 - smoothstep(0.6, 1.1, max(tpp.x, tpp.y));
+  vec4 sampledDiffuseColor = texture2D(map, muv);
+  if (mag > 0.0) {
+    vec4 cub = sampleBicubic(map, muv);
+    // Fine brushed-paper grain, sub-texel, fading in only while magnified, so close-ups read
+    // as painted texture rather than a smooth smear.
+    vec2 gp = vMapUv * texSize * 3.0;
+    float grain = (vnoise(gp) - 0.5) * 0.7 + (vnoise(gp * 2.3 + 7.0) - 0.5) * 0.3;
+    cub.rgb *= 1.0 + grain * 0.07 * smoothstep(0.0, 0.6, mag) * (1.0 - smoothstep(0.98, 1.0, max(abs(vMapUv.x - 0.5), abs(vMapUv.y - 0.5)) * 2.0));
+    sampledDiffuseColor = mix(sampledDiffuseColor, cub, mag);
+  }
+  diffuseColor *= sampledDiffuseColor;`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+{
+  vec2 p = (vMapUv - 0.5) * board;                                   // world x, -z
+  vec2 dd = abs(p) - board * 0.5;
+  float out_ = length(max(dd, 0.0)), sd = out_ + min(max(dd.x, dd.y), 0.0); // signed: negative inside
+  // Sea: the painting's own colour with a slow swell and a faint shimmer.
+  float swell = fbm(p * 0.45 + vec2(seaTime * 0.025, seaTime * 0.012));
+  float ripple = fbm(p * 2.6 - vec2(seaTime * 0.06, -seaTime * 0.04));
+  vec3 seaCol = seaBase * (0.75 + 0.6 * swell) + seaBase * 1.6 * pow(ripple, 4.0);
+  // The painting's border dissolves into that sea over a ragged band, so no straight edge shows.
+  float n = fbm(p * 0.8) - 0.5;
+  float inside = 1.0 - smoothstep(-1.1, -0.05, sd + n * 0.35);
+  gl_FragColor.rgb = mix(seaCol, gl_FragColor.rgb, inside);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, bgTone, smoothstep(8.0, 28.0, out_));
+}`);
+  };
+  mat.customProgramCacheKey = () => 'endless-sea-2';
+  return mat;
+}
+function edgeFade(mat, to) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.fadeTo = { value: new THREE.Color(to) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 fadeTo;
+float mapEdge(vec2 uv) {
+  vec2 p = vec2(uv.x, 1.0 - uv.y);
+  vec2 lo = vec2(${MAP_EDGE.x0.toFixed(3)}, ${MAP_EDGE.y0.toFixed(3)}), hi = vec2(${MAP_EDGE.x1.toFixed(3)}, ${MAP_EDGE.y1.toFixed(3)});
+  vec2 c = (lo + hi) * 0.5, h = (hi - lo) * 0.5 - 0.06;
+  vec2 q = max(abs(p - c) - h, 0.0) * vec2(1.0, 0.5625);
+  // Rounded, uneven falloff so the glow overlay never reaches the frame.
+  float wob = 0.012 * sin(p.x * 23.0 + p.y * 9.0) + 0.009 * sin(p.y * 31.0 - p.x * 13.0) + 0.005 * sin((p.x + p.y) * 71.0);
+  float e = smoothstep(0.0, 0.075, length(q) + wob);
+  return 1.0 - e * e * (3.0 - 2.0 * e);
+}`)
+      // Before tone mapping and colour-space output, so the fade meets the floor colour exactly.
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+gl_FragColor.rgb = mix(fadeTo, gl_FragColor.rgb, mapEdge(vMapUv));`);
+  };
+  mat.customProgramCacheKey = () => `edge-${to}`;
+  return mat;
+}
+
 export async function createWarTable(canvas, { days, route, assets, phone }) {
   const rnd = seeded(2027);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(BG);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -117,8 +213,6 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(BG, 20, 42);
-  let fogMix = 0;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = env; scene.environmentIntensity = 0.3;
@@ -127,8 +221,25 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const loader = new THREE.TextureLoader();
   const load = url => new Promise((ok, no) => loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); ok(t); }, undefined, no));
   const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
-  const [tableTex, litTex] = await Promise.all([load(hd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
+  // The map is what people zoom into: phones with a sharp screen and room for a 4096px texture get the full-size painting too.
+  const mapHd = url => (!phone || (devicePixelRatio >= 2 && renderer.capabilities.maxTextureSize >= 4096)) ? url.replace(/\.webp$/, '@2x.webp') : url;
+  const [tableTex, litTex] = await Promise.all([load(mapHd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
+  // Average map colour in a ring around a pin (map %), so a palace's base can take on its land's tone.
+  const groundAt = (() => {
+    const img = tableTex.image, cv = document.createElement('canvas'); cv.width = 256; cv.height = 144;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 256, 144);
+    const px = g.getImageData(0, 0, 256, 144).data;
+    return (x, y) => {
+      let r = 0, gg = 0, b = 0, n = 0; const cx = x / 100 * 256, cy = y / 100 * 144;
+      for (let a = 0; a < 24; a++) for (const rad of [5, 8, 11]) {
+        const ix = Math.round(cx + Math.cos(a / 24 * 6.283) * rad), iy = Math.round(cy + Math.sin(a / 24 * 6.283) * rad * 0.8);
+        if (ix < 0 || iy < 0 || ix >= 256 || iy >= 144) continue; const i = (iy * 256 + ix) * 4; r += px[i]; gg += px[i + 1]; b += px[i + 2]; n++;
+      }
+      return new THREE.Color().setRGB(r / n / 255, gg / n / 255, b / n / 255, THREE.SRGBColorSpace);
+    };
+  })();
+  const palaceTex = Object.fromEntries(await Promise.all(Object.entries(assets.palaces || {}).map(([t, url]) => load(hd(url)).catch(() => load(url)).catch(() => null).then(x => [t, x]))));
 
   // Post (desktop): 4x MSAA target and a light bloom so lit windows and candles glow.
   let composer = null, bloom = null;
@@ -141,15 +252,18 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   // Board: painted table, a shadow catcher on top, dark floor below. Palaces rise up through it.
   const TABLE = phone ? 0.8 : 1.05;
-  const tableMat = new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false });
+  const tableMat = endlessMap(new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false }), W, H, BG, TABLE);
   tableMat.color.setScalar(TABLE);
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(W, H), tableMat);
+  // One big board; its UVs run past 0..1 at the painting's scale so the shader can draw sea beyond the map.
+  const BOARD = 160, boardGeo = new THREE.PlaneGeometry(BOARD, BOARD), bp = boardGeo.attributes.position, buv = boardGeo.attributes.uv;
+  for (let i = 0; i < bp.count; i++) buv.setXY(i, bp.getX(i) / W + 0.5, bp.getY(i) / H + 0.5);
+  const table = new THREE.Mesh(boardGeo, tableMat);
   table.rotation.x = -Math.PI / 2; scene.add(table);
-  const litMat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  if (litTex) { const lit = new THREE.Mesh(table.geometry, litMat); lit.rotation.x = -Math.PI / 2; lit.position.y = 0.002; scene.add(lit); }
+  const litMat = edgeFade(new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 0x000000);
+  if (litTex) { const lit = new THREE.Mesh(new THREE.PlaneGeometry(W, H), litMat); lit.rotation.x = -Math.PI / 2; lit.position.y = 0.002; scene.add(lit); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShadowMaterial({ opacity: 0.55 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.004; shadow.receiveShadow = true; scene.add(shadow);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: BG, fog: true }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: BG }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -3; scene.add(floor);
 
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x1a120c, 0.35));
@@ -167,26 +281,54 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     Object.assign(key.shadow.camera, { left: -b, right: b, top: c ? b : 6, bottom: c ? -b : -6 }); key.shadow.camera.updateProjectionMatrix();
   };
 
-  // Candles: a flickering light and halo over each painted flame.
-  const candles = CANDLES.map(([x, y], i) => {
-    const p = toWorld(x, y), light = new THREE.PointLight(0xff9c4a, 3, 6, 1.6); light.position.set(p.x, 0.7, p.z); scene.add(light);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texDot, color: 0xffa45a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false }));
-    halo.position.set(p.x, 0.05, p.z); halo.scale.setScalar(0.9); scene.add(halo);
-    return { light, halo, seed: i * 1.7 };
-  });
 
-  // Route as a faint gold-leaf inlay, drawn on with drawRange.
+  // Route: an old-map journey line. A flat ribbon follows the curve; its shader draws gold dashes
+  // inside a dark ink border, reveals it up to routeU, and on the travelled leg (segA..segB) turns
+  // the dashes bright and marches them toward the chosen kingdom (segDir).
   const curve = (() => {
     const n = route.match(/-?\d*\.?\d+/g).map(Number), path = new THREE.CurvePath(); let p = toWorld(n[0], n[1]);
     for (let i = 2; i + 5 < n.length; i += 6) { const e = toWorld(n[i + 4], n[i + 5]); path.add(new THREE.CubicBezierCurve3(p, toWorld(n[i], n[i + 1]), toWorld(n[i + 2], n[i + 3]), e)); p = e; }
     return path;
   })();
-  const routeGeo = new THREE.TubeGeometry(curve, 420, 0.01, 5, false);
-  const routeMesh = new THREE.Mesh(routeGeo, new THREE.MeshStandardMaterial({ color: 0x8a6a3e, metalness: 0.8, roughness: 0.45, transparent: true, opacity: 0.7 }));
-  routeMesh.position.y = 0.006; scene.add(routeMesh);
-  const routeTotal = routeGeo.index.count, routeState = { p: 0 };
-  const applyRoute = () => routeGeo.setDrawRange(0, Math.floor(routeTotal * routeState.p / 3) * 3);
+  const ROUTE_N = 900, ROUTE_W = 0.045, routeLen = curve.getLength();
+  const routeGeo = (() => {
+    const pos = new Float32Array((ROUTE_N + 1) * 6), uv = new Float32Array((ROUTE_N + 1) * 4), idx = [];
+    const pt = new THREE.Vector3(), tan = new THREE.Vector3();
+    for (let i = 0; i <= ROUTE_N; i++) {
+      const u = i / ROUTE_N; curve.getPointAt(u, pt); curve.getTangentAt(u, tan);
+      const sx = -tan.z, sz = tan.x, l = Math.hypot(sx, sz) || 1;
+      pos.set([pt.x + sx / l * ROUTE_W, 0, pt.z + sz / l * ROUTE_W, pt.x - sx / l * ROUTE_W, 0, pt.z - sz / l * ROUTE_W], i * 6);
+      uv.set([u * routeLen, 0, u * routeLen, 1], i * 4);
+      if (i < ROUTE_N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  })();
+  const routeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { routeU: { value: 0 }, segA: { value: -1 }, segB: { value: -1 }, segDir: { value: 1 }, time: { value: 0 }, gold: { value: new THREE.Color(0xd9a650) }, hot: { value: new THREE.Color(0xffe6a8) }, ink: { value: new THREE.Color(0x1a110a) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform float routeU, segA, segB, segDir, time; uniform vec3 gold, hot, ink; varying vec2 vUv;
+      void main() {
+        if (vUv.x > routeU) discard;
+        float x = abs(vUv.y * 2.0 - 1.0), aa = fwidth(vUv.x) * 6.0 + 0.02;
+        float seg = step(segA, vUv.x) * step(vUv.x, segB);
+        float d = fract(vUv.x / 0.16 - seg * segDir * time * 1.6);
+        float dash = smoothstep(0.0, aa, d) * (1.0 - smoothstep(0.55 - aa, 0.55, d));
+        float border = 1.0 - smoothstep(0.82, 1.0, x), core = 1.0 - smoothstep(0.38, 0.55, x);
+        vec3 fill = mix(gold * 0.85, hot * 1.35, seg);
+        vec3 c = mix(ink, fill, core * dash);
+        float a = border * mix(0.55, 0.95, core * dash) * mix(0.8, 1.0, seg);
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+  const routeMesh = new THREE.Mesh(routeGeo, routeMat);
+  routeMesh.position.y = 0.008; routeMesh.renderOrder = 2; routeMesh.frustumCulled = false; scene.add(routeMesh);
+  const routeState = { p: 0 };
+  const applyRoute = () => { routeMat.uniforms.routeU.value = routeState.p * routeLen; };
   applyRoute();
+  // Where each kingdom lies along the road (0..1), for the active leg and the lanterns.
+  const routeAt = (() => { const pts = Array.from({ length: 801 }, (_, i) => curve.getPointAt(i / 800)); return c => { let best = 0, bd = Infinity; pts.forEach((p, i) => { const dd = p.distanceToSquared(c); if (dd < bd) { bd = dd; best = i; } }); return best / 800; }; })();
 
   // Particles: one pool for embers and dust bursts (additive, colour fades with life).
   const POOL = phone ? 260 : 600;
@@ -222,6 +364,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       r.userData = { grow: 0, h, y0: 0, on: 0, hl: 0, top, rad, ev, lamp: new THREE.MeshStandardMaterial({ color: 0x140c06, emissive: st.lamp, emissiveIntensity: 0 }) };
       pg.add(r); risers.push(r); if (ev !== undefined) events.push(r); return r;
     };
+
     const ring = (r, y, n, m) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return new THREE.BoxGeometry(m, m * 1.2, m * 0.8).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * r, y + m * 0.6, Math.sin(a) * r); });
     const rect = (w, dp, y, m) => { const out = [], nx = Math.max(2, Math.round(w / (m * 2.2))), nz = Math.max(2, Math.round(dp / (m * 2.2))); for (let i = 0; i <= nx; i++) { const x = -w / 2 + i * w / nx; out.push(box(m, m * 1.2, m, x, y + m * 0.6, -dp / 2), box(m, m * 1.2, m, x, y + m * 0.6, dp / 2)); } for (let j = 1; j < nz; j++) { const z = -dp / 2 + j * dp / nz; out.push(box(m, m * 1.2, m, -w / 2, y + m * 0.6, z), box(m, m * 1.2, m, w / 2, y + m * 0.6, z)); } return out; };
     const roofH = r => ({ spire: r * 5.2, spike: r * 3.2, dome: r * 2.2 }[st.roof2] || r * 2.8);
@@ -295,7 +438,38 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       }
     }
     events.forEach(r => r.traverse(o => { if (o.isMesh) o.userData.ev = r.userData.ev; }));
-    return { pg, risers, flags, events, top: (kTop + 0.1) * P };
+    // Painted palace: the built towers stay as invisible anchors (picking, event labels, focus ring)
+    // and a painting of the kingdom's palace stands on the map, rising up through it with the rest.
+    const art = palaceTex[d.theme];
+    if (!art) return { pg, risers, flags, events, top: (kTop + 0.1) * P };
+    const hidden = new THREE.MeshBasicMaterial({ visible: false });
+    pg.traverse(o => { if (o.isMesh) { o.material = hidden; o.castShadow = o.receiveShadow = false; } });
+    const PH = 1.3, img = art.image, aspect = img.width / img.height;
+    const painted = riser(0, 0, PH, PH, 0);
+    // The base takes on the colour of the land under it and dissolves into the map with a ragged
+    // edge; the whole painting is toned down a touch to the map's exposure.
+    const artMat = new THREE.SpriteMaterial({ map: art, transparent: true, alphaTest: 0.02, depthWrite: false });
+    artMat.color.setScalar(0.9);
+    const soil = groundAt(d.pin.x, d.pin.y);
+    // Casterly Rock's art is buildings only, standing straight on the map's own ground: no fade.
+    const groundless = d.theme === 'gold';
+    if (!groundless) artMat.onBeforeCompile = sh => {
+      sh.uniforms.soil = { value: soil };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 soil;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  { float y = vMapUv.y, rag = 0.035 * fract(sin(vMapUv.x * 91.7) * 437.58) + 0.02 * sin(vMapUv.x * 23.0);
+    diffuseColor.rgb = mix(soil * 1.05, diffuseColor.rgb, 0.45 + 0.55 * smoothstep(0.02, 0.3, y));
+    diffuseColor.a *= smoothstep(0.0, 0.16, y - rag); }`);
+    };
+    artMat.customProgramCacheKey = () => groundless ? 'palace-flat' : 'palace-art';
+    const sprite = new THREE.Sprite(artMat);
+    risers.unshift(risers.pop());
+    sprite.center.set(0.5, 0.035); sprite.scale.set(PH * aspect, PH, 1); sprite.renderOrder = 3; painted.add(sprite);
+    // Soft contact shadow where the painting meets the map.
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texDot, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }));
+    sh.position.y = 0.004; sh.renderOrder = 1; painted.add(sh);
+    return { pg, risers, flags, events, top: PH * 0.92 * P };
   }
 
   const clusters = new Map(), pickables = [];
@@ -312,11 +486,39 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   mark.position.y = 0.012; scene.add(mark);
 
+  // An ember travels the lit leg of the road toward the chosen kingdom, again and again.
+  const trail = new THREE.Group();
+  const trailGeometry = new THREE.SphereGeometry(0.02, 12, 8);
+  const trailMaterial = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
+  const ember = new THREE.Mesh(trailGeometry, trailMaterial);
+  const emberGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: texDot, color: 0xffb35a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+  emberGlow.scale.setScalar(0.32); trail.add(ember, emberGlow);
+  const leg = { from: 0, to: 0 };
+  trail.visible = false;
+  scene.add(trail);
+  const dayMark = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.76, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+  );
+  dayMark.position.y = 0.025;
+  // Hidden: the painted palace marks the chosen kingdom; a ground ring would cut across its rock base.
+  dayMark.visible = false;
+  scene.add(dayMark);
+
   // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
   const rig = { tx: 0, ty: 0, tz: 0.3, tilt: 0.5, dist: 17, yaw: 0 }, parallax = { x: 0, y: 0, cx: 0, cy: 0 };
   let aspect = 16 / 9, activeId = null, hoverId = null, focusEv = null, rigTween;
+  // Target insets (px) of page UI over the canvas; the palace is framed in the space left over.
+  const insetTo = { top: 0, right: 0, bottom: 0 };
   // A palace is taller than wide, so a portrait screen frames it without backing off for width.
-  const fit = () => aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
+  // Back off further by the share of the canvas height that page UI covers, so the spires clear the header.
+  const fit = () => {
+    const w = canvas.clientWidth || 16, h = canvas.clientHeight || 9;
+    const fh = h - insetTo.top - insetTo.bottom, fw = w - insetTo.right;
+    if (fh < h * 0.3 || fw < w * 0.3) return aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
+    const a = fw / fh, base = a < 1 ? 1.25 : Math.max(1, 1.5 / a);
+    return base * (h / fh) * 1.08;
+  };
   // Portrait screens crop the table's sides (drag to pan) rather than shrinking it to a strip.
   const overview = () => ({ tx: 0, ty: 0, tz: 0.25, tilt: aspect < 1 ? 0.42 : 0.56, dist: 12.4 * Math.max(1, 1.78 / aspect) ** (aspect < 1 ? 0.55 : 1), yaw: 0 });
   const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.84, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
@@ -365,7 +567,14 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // Screen insets (px) covered by page UI; the view shifts so the scene centres in what is left.
   const inset = { top: 0, right: 0, bottom: 0 };
   let insetTween;
-  const setInset = (to = {}) => { insetTween?.kill(); insetTween = gsap.to(inset, { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0, duration: 0.9, ease: 'power3.inOut' }); };
+  const setInset = (to = {}) => {
+    const next = { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0 };
+    const moved = next.top !== insetTo.top || next.right !== insetTo.right || next.bottom !== insetTo.bottom;
+    Object.assign(insetTo, next);
+    insetTween?.kill(); insetTween = gsap.to(inset, { ...next, duration: 0.9, ease: 'power3.inOut' });
+    // A palace already in view re-frames for the new free space (e.g. the side panel opening on resize).
+    if (moved && activeId && !rigTween?.isActive()) { bakeZoom(); moveRig(focusOn(activeId), 0.9); }
+  };
   const applyInset = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     const ox = inset.right / 2, oy = (inset.bottom - inset.top) / 2;
@@ -418,8 +627,18 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
     gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
     gsap.to(courtState, { v: 0, duration: 0.3 });
-    if (!activeId) { aimShadow(null); moveRig(overview(), 1.6); return; }
+    if (!activeId) { gsap.killTweensOf(dayMark.material); dayMark.material.opacity = 0; trail.visible = false; routeMat.uniforms.segA.value = routeMat.uniforms.segB.value = -1; aimShadow(null); moveRig(overview(), 1.6); return; }
     const k = clusters.get(activeId); aimShadow(k.c);
+    trail.visible = true;
+    dayMark.position.set(k.c.x, 0.025, k.c.z);
+    dayMark.material.color.set(k.d.accent);
+    gsap.killTweensOf(dayMark.material);
+    dayMark.material.opacity = 0;
+    // The leg of road from the last kingdom (or a short run-in) lights up; the ember walks it.
+    const uTo = routeAt(k.c), uFrom = prev ? routeAt(prev.c) : Math.max(0, uTo - 0.12), lo = Math.min(uFrom, uTo), hi = Math.max(uFrom, uTo);
+    routeMat.uniforms.segA.value = lo * routeLen; routeMat.uniforms.segB.value = hi * routeLen; routeMat.uniforms.segDir.value = uTo >= uFrom ? 1 : -1;
+    const near = 0.5 * P / routeLen; leg.from = uFrom; leg.to = uTo + (uFrom < uTo ? -near : near);
+    gsap.to(dayMark.material, { opacity: 0.9, duration: 0.3, delay: 0.55 });
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
     raise(k, prev ? 0.9 : 0.5);
@@ -519,7 +738,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     // Native pixel ratio: a non-integer CSS downscale of a supersampled canvas makes fine lines crunchy; MSAA does the smoothing.
-    const dpr = Math.min(devicePixelRatio || 1, phone ? 1.5 : 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    const dpr = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     if (composer) { composer.setPixelRatio(dpr); composer.setSize(w, h); }
     const a = w / h, changed = Math.abs(a - aspect) > 0.02; aspect = a; camera.aspect = a; camera.updateProjectionMatrix();
     if (changed && !rigTween?.isActive()) Object.assign(rig, activeId ? focusOn(activeId) : overview());
@@ -529,6 +748,12 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   function loop() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    tableMat.userData.sea.value = t; routeMat.uniforms.time.value = t;
+    if (trail.visible) {
+      const f = (t * 0.4) % 1, u = leg.from + (leg.to - leg.from) * f; curve.getPointAt(Math.min(1, Math.max(0, u)), w3);
+      trail.position.set(w3.x, 0.04, w3.z); const fade = Math.min(1, f * 6, (1 - f) * 6);
+      trail.scale.setScalar(Math.max(0.001, fade)); emberGlow.material.opacity = 0.85 * fade * (0.85 + 0.15 * Math.sin(t * 9));
+    }
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
     const ze = 1 - Math.exp(-dt * 9); zoom.v += (zoom.to - zoom.v) * ze; pan.x += (pan.tx - pan.x) * ze; pan.z += (pan.tz - pan.z) * ze;
 
@@ -563,13 +788,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       pCol[j] = pBase[j] * a; pCol[j + 1] = pBase[j + 1] * a; pCol[j + 2] = pBase[j + 2] * a;
     }
     pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
-    candles.forEach(c => { const f = 0.75 + 0.25 * Math.sin(t * 9 + c.seed) * Math.sin(t * 5.3 + c.seed * 2) + 0.08 * Math.sin(t * 23 + c.seed); c.light.intensity = 3 * f; c.halo.material.opacity = 0.45 * f; });
 
     if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
     applyInset(); placeCamera();
-    // Palace view: fog closes in just behind the palace so the far table edge melts into the dark.
-    { const d = rig.dist * zoom.v, f = activeId ? 1 : 0; fogMix += (f - fogMix) * Math.min(1, dt * 2);
-      scene.fog.near = 20 + (d + 0.3 - 20) * fogMix; scene.fog.far = 42 + (d + 1.7 - 42) * fogMix; }
     if (shake > 0.01) { camera.position.y += (rnd() - 0.5) * shake * 0.012; camera.position.x += (rnd() - 0.5) * shake * 0.008; }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();
@@ -591,7 +812,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('pointerdown', dDown); canvas.removeEventListener('pointermove', dMove); canvas.removeEventListener('pointerup', dUp); canvas.removeEventListener('pointercancel', dUp);
       canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
-      rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
+      emberGlow.material.dispose(); routeMat.dispose(); routeGeo.dispose(); gsap.killTweensOf(dayMark.material); trailGeometry.dispose(); trailMaterial.dispose(); dayMark.geometry.dispose(); dayMark.material.dispose(); rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));

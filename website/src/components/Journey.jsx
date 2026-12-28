@@ -8,11 +8,6 @@ import { useSite } from '../lib/site.jsx';
 const SPLIT = .42; // share of the journey spent at the wall; the rest belongs to the kingdoms
 const plural = n => `${n} event${n === 1 ? '' : 's'}`;
 
-function Landmark({ group }) {
-  if (group !== 'stage' && group !== 'robotics') return null;
-  return <img className="group-landmark" src={`/landmarks/${group}.webp`} alt="" width="80" height="68" />;
-}
-
 function When() {
   const { fest: { start: FEST_START, date_label: DATE_LABEL } } = useSite(), [now, setNow] = useState(Date.now()); useEffect(() => { if (!FEST_START) return; const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, [FEST_START]);
   const left = FEST_START ? Math.max(0, new Date(FEST_START) - now) / 1000 : 0;
@@ -26,7 +21,7 @@ function KingdomPanel({ side, tower, setTower, close, ui }) {
     <div className="panel-top"><button className="text" onClick={() => g ? setTower(null) : close()}>← {g ? k.name : 'Both kingdoms'}</button></div>
     <AnimatePresence mode="wait" initial={false}>{g
       ? <motion.div key={g.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: .2 }}><img className="shot" src={`/scenes/${g.id}.webp`} width="1800" height="1200" alt="" /><h2>{g.name}</h2><p>{k.who}</p><ul className="rows">{g.events.map(e => <li key={e.slug}><button onClick={() => ui.openEvent(e)}>{e.name}<span aria-hidden="true">→</span></button></li>)}{g.more && <li className="more">{g.more}</li>}</ul></motion.div>
-      : <motion.div key={k.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: .2 }}><h2 className="logo"><img src={k.logo} width={k.w} height={k.h} alt={k.name} /></h2><p>{k.who}</p><ul className="rows">{k.groups.map(q => { const i = TOWERS.findIndex(t => t.id === q.id); return <li key={q.id}><button onClick={() => setTower(i)}><Landmark group={q.id} /><b>{q.name}<small>{q.events.map(e => e.name).join(', ')}</small></b><span>{plural(q.events.length)}</span></button></li>; })}</ul></motion.div>}</AnimatePresence>
+      : <motion.div key={k.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: .2 }}><h2 className="logo"><img src={k.logo} width={k.w} height={k.h} alt={k.name} /></h2><p>{k.who}</p><ul className="rows">{k.groups.map(q => { const i = TOWERS.findIndex(t => t.id === q.id); return <li key={q.id}><button onClick={() => setTower(i)}><b>{q.name}<small>{q.events.map(e => e.name).join(', ')}</small></b><span>{plural(q.events.length)}</span></button></li>; })}</ul></motion.div>}</AnimatePresence>
     <button className="btn" onClick={() => ui.showEvents(g ? { kingdom: k.id, group: g.id } : { kingdom: k.id })}>See {g ? g.name : k.name} events</button>
   </motion.aside>;
 }
@@ -40,7 +35,7 @@ export function Journey({ stage, ui, intro = false }) {
       ScrollTrigger.create({ trigger: root.current, start: 'top top', end: 'bottom bottom', onUpdate: s => run(s.progress), onRefresh: s => run(s.progress) });
       ScrollTrigger.create({ trigger: root.current, start: 'top top', end: 'bottom top', onLeave: () => { stage.state.on = false; }, onEnterBack: () => { stage.state.scene = 'film'; stage.state.on = true; } });
       function run(p) { const element = root.current; if (!element) return; const a = clamp(p / SPLIT), b = clamp((p - SPLIT) / (1 - SPLIT)), land = p > SPLIT; if (p < 1) stage.state.scene = 'film'; stage.state.g = a; stage.state.l = b;
-        hero.progress(a); lines.progress(b); const r = b > .74; setReady(r); if (!r) { setSide(null); setTower(null); } element.classList.toggle('at-land', land); }
+        hero.progress(a); lines.progress(b); const r = b > .74; setReady(r); if (!r) { setSide(null); setTower(null); } element.classList.toggle('at-land', land); element.style.setProperty('--bridge-reveal', b); }
     }, root); return () => ctx.revert(); }, [stage]);
   // The title rises in once the stage is up and any first-visit intro has finished.
   useEffect(() => { if (!stage || intro) return; const ctx = gsap.context(() => gsap.from('.hero-top h1 img, .hero-top .tagline', { opacity: 0, y: 26, filter: 'blur(10px)', duration: 1.5, stagger: .22, ease: 'power3.out', delay: .5 }), root); return () => ctx.revert(); }, [stage, intro]);
@@ -49,11 +44,11 @@ export function Journey({ stage, ui, intro = false }) {
   // Clicking the picture itself also chooses the kingdom on that side.
   const tap = e => { if (!ready || side != null || e.target.closest('button,aside')) return; setSide(e.clientX < innerWidth / 2 ? 0 : 1); };
   return <div id="home" className="journey" ref={root}><div id="kingdoms" className="kingdom-stop" />
-    <div className="view" onClick={tap}>
+    <div className="view" onClick={tap}><div className="bridge-trails" aria-hidden="true"><i /><i /></div>
       <section className="hero" aria-label="Welcome"><div className="hero-top"><Titles /></div><div className="hero-foot"><When /><div className="acts"><button className="btn" onClick={ui.openRegister}>Register</button><button className="btn ghost" onClick={() => ui.goTo('kingdoms')}>Open the gates</button></div></div></section>
-      <p className="line line-1">One kingdom of fire. One of ice.</p><p className="line line-2">Where they meet, a bridge.</p>
-      <div className={`choose ${ready && side == null ? 'show' : ''}`} inert={!(ready && side == null)}>{kingdoms.map((k, i) => <button key={k.id} className={`kingdom ${k.id}`} onClick={() => setSide(i)}><img src={k.logo} width={k.w} height={k.h} alt={k.name} /><span>{k.side}, {plural(countOf(k))}</span><small>{k.who}</small></button>)}</div>
-      <div className="names" aria-hidden="true">{TOWERS.map((t, i) => <span key={t.id} ref={el => { names.current[i] = el; }}><button tabIndex={-1} onClick={() => setTower(i)} className={`${KINGDOMS[t.side].id} ${ready && side === t.side && (tower == null || tower === i) ? 'show' : ''}`}><Landmark group={t.id} />{t.name}</button></span>)}</div>
+      <p className="line line-1">Culture. Innovation.</p><p className="line line-2">Find your festival.</p>
+      <div className={`choose ${ready && side == null ? 'show' : ''}`} inert={!(ready && side == null)}>{kingdoms.map((k, i) => <button key={k.id} className={`kingdom ${k.id}`} onClick={() => setSide(i)}><img src={k.logo} width={k.w} height={k.h} alt={k.name} /><span>{k.side}, {plural(countOf(k))}</span><small>{k.who}</small><strong className="kingdom-action">Explore events →</strong></button>)}</div>
+      <div className="names" aria-hidden="true">{TOWERS.map((t, i) => <span key={t.id} ref={el => { names.current[i] = el; }}><button tabIndex={-1} onClick={() => setTower(i)} className={`${KINGDOMS[t.side].id} ${ready && side === t.side && (tower == null || tower === i) ? 'show' : ''}`}>{t.name}</button></span>)}</div>
       <AnimatePresence>{side != null && <KingdomPanel key={side} {...{ side, tower, setTower, ui }} close={() => setSide(null)} />}</AnimatePresence>
     </div></div>;
 }
@@ -62,5 +57,5 @@ export function Journey({ stage, ui, intro = false }) {
 export function StillHome({ ui }) {
   const { kingdoms } = useSite();
   return <><section id="home" className="hero static" aria-label="Welcome"><div className="hero-top"><Titles /></div><div className="hero-foot"><When /><div className="acts"><button className="btn" onClick={ui.openRegister}>Register</button><button className="btn ghost" onClick={() => ui.goTo('kingdoms')}>See the kingdoms</button></div></div></section>
-    <section id="kingdoms" className="duo">{kingdoms.map(k => <div key={k.id} className={k.id}><h2 className="logo"><img src={k.logo} width={k.w} height={k.h} alt={k.name} /></h2><p>{k.who}</p><ul className="rows">{k.groups.map(g => <li key={g.id}><button onClick={() => ui.showEvents({ kingdom: k.id, group: g.id })}><Landmark group={g.id} />{g.name}<span>{plural(g.events.length)}</span></button></li>)}</ul></div>)}</section></>;
+    <section id="kingdoms" className="duo">{kingdoms.map(k => <div key={k.id} className={k.id}><h2 className="logo"><img src={k.logo} width={k.w} height={k.h} alt={k.name} /></h2><p>{k.who}</p><ul className="rows">{k.groups.map(g => <li key={g.id}><button onClick={() => ui.showEvents({ kingdom: k.id, group: g.id })}>{g.name}<span>{plural(g.events.length)}</span></button></li>)}</ul></div>)}</section></>;
 }

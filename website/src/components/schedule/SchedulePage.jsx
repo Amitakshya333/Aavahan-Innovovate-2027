@@ -355,7 +355,7 @@ export default function SchedulePage() {
             </section>
 
             <div className="sch-decree-slot" ref={decreeRef}>
-              <AnimatePresence mode="wait" custom={dir}>
+              <AnimatePresence custom={dir}>
                 {active && (
                   <RoyalDecree
                     dir={dir}
@@ -372,10 +372,6 @@ export default function SchedulePage() {
           </div>
         )}
       </main>
-
-      <footer className="sch-footer">
-        <p>Sambalpur University Institute of Information Technology · Burla</p>
-      </footer>
 
       <AnimatePresence>
         {!introDone && !reduce && (
