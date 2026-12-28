@@ -572,6 +572,12 @@
     gap: 32px;
   }
 
+  .ra-stage {
+    min-height: 360px;
+    max-height: 500px;
+    aspect-ratio: 1.4;
+  }
+
   .ra-stage-column {
     width: min(100%, 700px);
     margin-inline: auto;
