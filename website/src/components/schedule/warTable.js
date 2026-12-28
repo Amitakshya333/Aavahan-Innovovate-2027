@@ -422,7 +422,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const artMat = new THREE.SpriteMaterial({ map: art, transparent: true, alphaTest: 0.02, depthWrite: false });
     artMat.color.setScalar(0.9);
     const soil = groundAt(d.pin.x, d.pin.y);
-    artMat.onBeforeCompile = sh => {
+    // Casterly Rock's art is buildings only, standing straight on the map's own ground: no fade.
+    const groundless = d.theme === 'gold';
+    if (!groundless) artMat.onBeforeCompile = sh => {
       sh.uniforms.soil = { value: soil };
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 soil;')
@@ -431,7 +433,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     diffuseColor.rgb = mix(soil * 1.05, diffuseColor.rgb, 0.45 + 0.55 * smoothstep(0.02, 0.3, y));
     diffuseColor.a *= smoothstep(0.0, 0.16, y - rag); }`);
     };
-    artMat.customProgramCacheKey = () => 'palace-art';
+    artMat.customProgramCacheKey = () => groundless ? 'palace-flat' : 'palace-art';
     const sprite = new THREE.Sprite(artMat);
     risers.unshift(risers.pop());
     sprite.center.set(0.5, 0.035); sprite.scale.set(PH * aspect, PH, 1); sprite.renderOrder = 3; painted.add(sprite);
