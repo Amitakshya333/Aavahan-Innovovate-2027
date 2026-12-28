@@ -4,10 +4,17 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import gsap from 'gsap';
 import Header from '../Header.jsx';
 import AtmosphereLayer from './AtmosphereLayer.jsx';
+import ClockworkMap from './ClockworkMap.jsx';
 import { CONQUEST_ROUTE_D, SCHEDULE_ASSETS, SCHEDULE_DAYS } from '../../data/schedule.js';
 import './schedule.css';
 
 const INTRO_KEY = 'aavahan-schedule-intro-v2';
+
+// 3D clockwork table needs WebGL2; `?webgl=off` forces the flat painted table.
+const canClockwork = (() => {
+  if (new URLSearchParams(window.location.search).get('webgl') === 'off') return false;
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+})();
 
 const dayFromUrl = () => {
   const id = new URLSearchParams(window.location.search).get('day');
@@ -32,6 +39,11 @@ export default function SchedulePage() {
   const [mobile, setMobile] = useState(() => window.innerWidth < 600);
   const decreeRef = useRef(null);
   const pinRefs = useRef({});
+  const mapRef = useRef(null);
+  const [gl, setGl] = useState(canClockwork ? 'loading' : 'off');
+  const [fastBuild] = useState(introDone);
+  const clockwork = gl !== 'off' && !reduce;
+  const is3d = clockwork && gl === 'on';
 
   const active = useMemo(() => SCHEDULE_DAYS.find(d => d.id === activeId) || null, [activeId]);
   const theme = active?.theme || 'default';
@@ -97,11 +109,11 @@ export default function SchedulePage() {
 
   // Gentle camera move inside the table's own frame, never pushing it outside.
   const cameraStyle = useMemo(() => {
-    if (!active || reduce) return undefined;
+    if (!active || reduce || is3d) return undefined;
     const tx = (50 - active.pin.x) * 0.7;
     const ty = (50 - active.pin.y) * 0.7;
     return { transform: `scale(1.07) translate(${tx}%, ${ty}%)` };
-  }, [active, reduce]);
+  }, [active, reduce, is3d]);
 
   const focusStyle = active
     ? { '--fx': `${active.pin.x}%`, '--fy': `${active.pin.y}%` }
@@ -137,7 +149,25 @@ export default function SchedulePage() {
           <div className={`sch-stage ${active ? 'is-open' : ''}`} style={focusStyle}>
             <section className="sch-map-wrap" aria-label="The Painted Table">
               <div className="sch-table-edge">
-                <div className="sch-map">
+                <div className={`sch-map ${is3d ? 'is-3d' : ''}`} ref={mapRef} data-active={activeId || undefined}>
+                  {clockwork && (
+                    <ClockworkMap
+                      days={SCHEDULE_DAYS}
+                      route={CONQUEST_ROUTE_D}
+                      assets={SCHEDULE_ASSETS}
+                      activeId={activeId}
+                      hoverId={hoverId}
+                      built={introDone}
+                      fastBuild={fastBuild}
+                      phone={mobile}
+                      pinRefs={pinRefs}
+                      mapRef={mapRef}
+                      onReady={() => setGl('on')}
+                      onFail={() => setGl('off')}
+                      onPick={openDay}
+                      onHover={setHoverId}
+                    />
+                  )}
                   <div className="sch-camera" style={cameraStyle}>
                     <img
                       className="sch-table-img"
