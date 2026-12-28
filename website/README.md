@@ -19,6 +19,8 @@ On this computer sign-in codes appear on screen, and `admin@fest.test` is an adm
 
 **Fest office** (`/admin`) — a sidebar layout for staff: overview stats, check-in with a camera QR scanner, payment review with the screenshot beside the facts, registrations, events, T-shirt orders, staff and settings.
 
+**Royal Archives** (`/team`) — choose the AAVAHAN or INNOVOVATE chronicle to view its mock council, society heads, members and guardians. The page uses the existing transparent assets in `public/teamassets/`, with responsive site-scene backgrounds when dedicated archive backgrounds are not available.
+
 **Motion and access** — `?motion=off` on the home address draws the scenes once and keeps them still; `prefers-reduced-motion` does the same automatically. Skip link, visible keyboard focus, and alt text throughout. The canvas lowers its own resolution if the device cannot hold about 40 frames per second, and stops drawing when the tab is hidden or content covers it.
 
 ## Before opening registration
@@ -58,4 +60,12 @@ Set `TRUST_PROXY=1` only when a hosting proxy sits in front of the site.
 | Logos | Replace the JPG (3072 px wide) in `../assets/logos`, then run `node prep.mjs` |
 
 Add `?motion=off` to the home address to see the version without scroll scenes.
+
+### Royal Archives team data and assets
+
+- Edit `src/data/teamdata.js` to replace mock names, designations, departments, and portrait paths. Keep each member `id` unique and set `objectPosition` (for example, `50% 30%`) when a portrait needs face-framing adjustment.
+- Add member photographs under `public/team/members/aavahan/` or `public/team/members/innovovate/`, then update the matching `image` path in `teamdata.js`. Until replaced, portraits use `public/team/members/placeholder.svg`.
+- The chronicle books, portrait frame, and nameplate are the existing `public/teamassets/aavahan-book.png`, `innovovate-book.png`, `royal-frame.png`, and `nameplate.png`. Replace those assets in place to update the artwork.
+- The team selection and gallery backgrounds use `public/teamassets/environment-desktop.png` on desktop and `public/teamassets/environment-mobile.png` on mobile. Replace those files in place to update the archive environment.
+- To revert only this feature, remove the `/team` route and lazy import from `src/Root.jsx`, remove the Team entry from `src/components/Header.jsx`, and delete `src/pages/team.jsx`, `src/pages/team.css`, `src/data/teamdata.js`, and `public/team/`. Remove the Royal Archives description above. Leave the pre-existing `public/teamassets/` files untouched.
 
