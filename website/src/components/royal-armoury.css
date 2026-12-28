@@ -589,7 +589,7 @@
 
 @media (max-width: 560px) {
   .royal-armoury {
-    padding: 44px 0 60px;
+    padding: 72px 0 40px;
   }
 
   .ra-heading {
@@ -604,8 +604,8 @@
   }
 
   .ra-title {
-    font-size: clamp(1.35rem, 6.3vw, 1.8rem);
-    letter-spacing: .045em;
+    font-size: clamp(1.3rem, 5.8vw, 1.65rem);
+    letter-spacing: .035em;
   }
 
   .ra-crest {
@@ -619,8 +619,8 @@
   }
 
   .ra-pedestal {
-    bottom: -4%;
-    width: 90%;
+    bottom: -3%;
+    width: 82%;
   }
 
   .ra-product-trigger {
@@ -630,19 +630,26 @@
   }
 
   .ra-product-shadow {
-    bottom: 31%;
-    width: 38%;
+    bottom: 30%;
+    width: 34%;
   }
 
   .ra-stage-mark {
-    right: 10px;
-    bottom: 9px;
-    font-size: .56rem;
+    align-self: flex-end;
+    margin: 0 8px;
+    font-size: .58rem;
+  }
+
+  .ra-stage-meta {
+    flex-direction: column;
+    gap: 0;
   }
 
   .ra-view-controls {
+    justify-content: center;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 0 8px;
+    width: 100%;
   }
 
   .ra-view-controls button {
@@ -654,10 +661,15 @@
     flex-basis: 100%;
     margin: 3px 0 0;
     text-align: center;
+    white-space: normal;
   }
 
   .ra-product-info {
-    gap: 14px;
+    gap: 12px;
+  }
+
+  .ra-product-info h3 {
+    font-size: clamp(1.35rem, 5.6vw, 1.65rem);
   }
 
   .ra-description {
