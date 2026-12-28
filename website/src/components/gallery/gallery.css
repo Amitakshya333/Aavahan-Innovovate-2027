@@ -499,6 +499,14 @@ html.fa-lb-open {
   color: var(--ice);
 }
 
+.fa-section.fa-reduced {
+  contain: none;
+}
+
+.fa-grid-item {
+  display: block;
+}
+
 /* ==========================================================
    Fullscreen Lightbox
    ========================================================== */
