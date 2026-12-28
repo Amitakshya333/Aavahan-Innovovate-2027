@@ -334,11 +334,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const zoom = { v: 1, to: 1 }, pan = { x: 0, z: 0, tx: 0, tz: 0 };
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
   function zoomAt(f, nx = 0, ny = 0) {
-    // Closest zoom keeps each real pixel of the painting (1280 wide; the 2x file is an upscale)
-    // within ~1.6 device pixels, so it never shows blocks or blur.
-    const texel = 1280 / W, dMin = (renderer.domElement.height / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * texel * 1.6);
-    const floor = Math.min(1, Math.max(ZOOM_IN, dMin / rig.dist));
-    const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(floor, old * f));
+    const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(ZOOM_IN, old * f));
     if (Math.abs(next - old) < 1e-4) return false;
     plane.constant = -rig.ty; ndc.set(nx, ny); ray.setFromCamera(ndc, camera);
     if (ray.ray.intersectPlane(plane, hitP)) {
@@ -441,7 +437,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // Wheel zooms toward the cursor; at either limit the wheel scrolls the page as usual.
   const wheel = e => {
     const r = canvas.getBoundingClientRect(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
-    if (zoomAt(Math.exp(Math.max(-120, Math.min(120, dy)) * 0.0022), ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) e.preventDefault();
+    if (zoomAt(Math.exp(Math.max(-120, Math.min(120, dy)) * 0.0022), ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) { e.preventDefault(); e.stopPropagation(); }
   };
   canvas.addEventListener('wheel', wheel, { passive: false });
   // Two-finger pinch on touch screens.
