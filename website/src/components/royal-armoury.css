@@ -265,11 +265,11 @@
   height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 10px 9px rgb(0 0 0 / 35%));
-  transform: translateY(-6%) scale(.98);
+  transform: translateY(-10%) scale(.98);
 }
 
 .ra-shirt--back img {
-  transform: translateY(-6.5%) scale(.94);
+  transform: translateY(-10.5%) scale(.94);
   transform-origin: center;
 }
 
