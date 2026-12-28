@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Page } from '../chamber/ui.jsx';
 import { galleryPhotos } from '../data/gallery.js';
 import GalleryArchive from '../components/gallery/GalleryArchive.jsx';
@@ -8,6 +8,10 @@ import '../components/gallery/gallery.css';
 export default function GalleryPage() {
   const [filter, setFilter] = useState('ALL');
   const [lightboxIdx, setLightboxIdx] = useState(null);
+
+  useEffect(() => {
+    setLightboxIdx(null);
+  }, [filter]);
 
   const shownPhotos = useMemo(
     () => (filter === 'ALL' ? galleryPhotos : galleryPhotos.filter(p => p.fest === filter)),

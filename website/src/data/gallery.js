@@ -12,6 +12,8 @@ export const GALLERY_LOGOS = {
  */
 export const NIGHT_KING = {
   frameCount: 160,
+  width: 1280,
+  height: 720,
   poster: '/gallery/night-king/frames/frame_0001.webp',
   frameUrl: (index, hd = false) =>
     `/gallery/night-king/${hd ? 'frames-hd' : 'frames'}/frame_${String(index + 1).padStart(4, '0')}.webp`,
