@@ -78,7 +78,7 @@ export function useFrameSequence({ active, isMobile = false, frameCount = NIGHT_
 
   const enqueueAround = useCallback((target) => {
     currentRef.current = target;
-    if (cacheRef.current.size >= frameCount) return; // Everything cached — zero work!
+    if (cacheRef.current.size >= maxCache) return; // Cache filled — no more work
     const front = [];
     if (!cacheRef.current.has(target) && !inflightRef.current.has(target)) front.push(target);
     for (let d = 1; d <= Math.max(WINDOW_AHEAD, WINDOW_BEHIND); d++) {
