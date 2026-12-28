@@ -175,6 +175,9 @@
 .sch-map.is-3d .sch-table-lit,
 .sch-map.is-3d .sch-route { opacity: 0; transition: opacity 1s ease; }
 .sch-map.is-3d .sch-camera { pointer-events: none; }
+/* The 3D scene does its own lighting: no painted haze or 2D particles over it. */
+.sch-map.is-3d .pt-atmosphere,
+.sch-map.is-3d .sch-map-candle { display: none; }
 .sch-map.is-3d .sch-pin { pointer-events: auto; }
 
 /* On-map controls: back to all kingdoms, and step between days. */

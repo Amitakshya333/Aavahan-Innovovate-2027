@@ -41,24 +41,32 @@ function canvasTexture(size, draw, color = true) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // Ashlar blocks with mortar and grit, greyscale so the theme tints it.
-const stoneTexture = rnd => canvasTexture(256, (g, s) => {
-  g.fillStyle = '#3c3a38'; g.fillRect(0, 0, s, s);
-  const rows = 8, rh = s / rows;
+// Ashlar blocks with mortar, chipped edges and weathering; greyscale so the theme tints it.
+// Brightness doubles as height for the relief in the shader.
+const stoneTexture = rnd => canvasTexture(1024, (g, s) => {
+  g.fillStyle = '#2e2c2a'; g.fillRect(0, 0, s, s);
+  const rows = 16, rh = s / rows;
   for (let r = 0; r < rows; r++) {
-    let x = -rnd() * 40;
+    let x = -rnd() * 60;
     while (x < s) {
-      const w = 30 + rnd() * 34, v = 150 + rnd() * 90 | 0;
-      g.fillStyle = `rgb(${v},${v - 3},${v - 8})`;
-      for (const o of [0, -s, s]) g.fillRect(x + o + 1.5, r * rh + 1.5, w - 3, rh - 3);
+      const w = 56 + rnd() * 70, v = 150 + rnd() * 80, y = r * rh;
+      for (const o of [0, -s, s]) {
+        const gr = g.createLinearGradient(0, y, 0, y + rh);
+        gr.addColorStop(0, `rgb(${v + 18 | 0},${v + 15 | 0},${v + 10 | 0})`); gr.addColorStop(1, `rgb(${v - 22 | 0},${v - 25 | 0},${v - 30 | 0})`);
+        g.fillStyle = gr; g.beginPath();
+        const x0 = x + o + 3, y0 = y + 3, x1 = x + o + w - 3, y1 = y + rh - 3, c = () => rnd() * 3;
+        g.moveTo(x0 + c(), y0 + c()); g.lineTo(x1 - c(), y0 + c()); g.lineTo(x1 - c(), y1 - c()); g.lineTo(x0 + c(), y1 - c()); g.closePath(); g.fill();
+      }
       x += w;
     }
   }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.1)'; g.fillRect(rnd() * s, rnd() * s, 1 + rnd() * 2, 1 + rnd() * 2); }
+  for (let i = 0; i < 60000; i++) { const d = rnd() < 0.55; g.fillStyle = d ? `rgba(0,0,0,${0.08 + rnd() * 0.14})` : `rgba(255,255,255,${0.04 + rnd() * 0.07})`; g.fillRect(rnd() * s, rnd() * s, 1 + rnd() * 2.5, 1 + rnd() * 2.5); }
+  for (let i = 0; i < 40; i++) { const x = rnd() * s, y = rnd() * s, r = 20 + rnd() * 80, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(20,16,12,${0.12 + rnd() * 0.12})`); gr.addColorStop(1, 'rgba(20,16,12,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
 });
 // Overlapping roof tiles, each darker at its lower lip.
-const roofTexture = rnd => canvasTexture(256, (g, s) => {
+const roofTexture = rnd => canvasTexture(512, (g, s) => {
   g.fillStyle = '#222'; g.fillRect(0, 0, s, s);
-  const rows = 14, rh = s / rows;
+  const rows = 28, rh = s / rows;
   for (let r = 0; r < rows; r++) {
     let x = (r % 2) * -9;
     while (x < s) {
@@ -69,30 +77,32 @@ const roofTexture = rnd => canvasTexture(256, (g, s) => {
   }
 });
 const softDot = () => canvasTexture(64, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); });
-const smokeTexture = rnd => canvasTexture(128, (g, s) => {
-  for (let i = 0; i < 36; i++) {
-    const x = s / 2 + (rnd() - 0.5) * s * 0.3, y = s / 2 + (rnd() - 0.5) * s * 0.3, r = s * (0.1 + rnd() * 0.22), gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(255,255,255,0.13)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s);
-  }
-});
-
 // World-space (triplanar) texturing so blocks keep one size on every tower, plus soot near the ground.
-function triplanar(mat, tex, scale) {
+function triplanar(mat, tex, scale, bump = 0.9) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.tTri = { value: tex }; sh.uniforms.triScale = { value: scale };
+    sh.uniforms.tTri = { value: tex }; sh.uniforms.triScale = { value: scale }; sh.uniforms.triBump = { value: bump };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTriN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tTri;\nuniform float triScale;\nvarying vec3 vTriPos;\nvarying vec3 vTriN;')
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D tTri; uniform float triScale, triBump; varying vec3 vTriPos; varying vec3 vTriN;
+        vec3 triPerturb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {
+          vec3 sx = normalize(dFdx(surf_pos)), sy = normalize(dFdy(surf_pos));
+          vec3 r1 = cross(sy, surf_norm), r2 = cross(surf_norm, sx);
+          float det = dot(sx, r1) * faceDir;
+          return normalize(abs(det) * surf_norm - sign(det) * (dHdxy.x * r1 + dHdxy.y * r2));
+        }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 bw = pow(abs(vTriN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
         vec3 tp = vTriPos * triScale;
         vec3 tri = texture2D(tTri, tp.zy).rgb * bw.x + texture2D(tTri, tp.xz).rgb * bw.y + texture2D(tTri, tp.xy).rgb * bw.z;
+        float triH = dot(tri, vec3(0.333));
         diffuseColor.rgb *= tri * 1.35;
-        diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.0, 0.14, vTriPos.y));`);
+        diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.0, 0.14, vTriPos.y));`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = triPerturb(-vViewPosition, normal, vec2(dFdx(triH), dFdy(triH)) * triBump, faceDirection);');
   };
-  mat.customProgramCacheKey = () => `tri${scale}`;
+  mat.customProgramCacheKey = () => `tri${scale}-${bump}`;
   return mat;
 }
 
@@ -115,15 +125,16 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 100);
   const loader = new THREE.TextureLoader();
   const load = url => new Promise((ok, no) => loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); ok(t); }, undefined, no));
-  const [tableTex, litTex] = await Promise.all([load(assets.table), load(assets.illuminated).catch(() => null)]);
-  const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot(), texSmoke = smokeTexture(rnd);
+  const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
+  const [tableTex, litTex] = await Promise.all([load(hd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
+  const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
 
-  // Post: bloom only on desktop; it makes windows and candles glow.
+  // Post (desktop): 4x MSAA target and a light bloom so lit windows and candles glow.
   let composer = null, bloom = null;
   if (!phone) {
-    composer = new EffectComposer(renderer);
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(scene, camera));
-    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82); composer.addPass(bloom);
+    bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.35, 0.9); composer.addPass(bloom);
     composer.addPass(new OutputPass());
   }
 
@@ -141,7 +152,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   floor.rotation.x = -Math.PI / 2; floor.position.y = -3; scene.add(floor);
 
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x1a120c, 0.35));
-  const key = new THREE.DirectionalLight(0xffd59a, 1.7);
+  // Cool moonlight from behind outlines palaces against the dark room.
+  const rim = new THREE.DirectionalLight(0x9fb4d6, 0.9); rim.position.set(3, 4, -9); scene.add(rim);
+  const key = new THREE.DirectionalLight(0xffd59a, 2);
   key.position.set(-6, 10, -5); key.castShadow = !phone;
   key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
   key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; scene.add(key);
@@ -180,22 +193,6 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     pPos.set([x, y, z], i * 3); pVel.set([vx, vy, vz], i * 3); pBase.set([r, g, b], i * 3);
     pLife[i] = pMax[i] = life; pDrag[i] = drag; pGrav[i] = grav; pPhase[i] = rnd() * 6.28;
   }
-
-  // Dust motes drifting in the candlelight.
-  const MOTES = phone ? 50 : 140, mPos = new Float32Array(MOTES * 3), mSeed = new Float32Array(MOTES);
-  for (let i = 0; i < MOTES; i++) { mPos.set([(rnd() - 0.5) * W * 0.9, 0.2 + rnd() * 2.2, (rnd() - 0.5) * H * 0.9], i * 3); mSeed[i] = rnd() * 100; }
-  const mGeo = new THREE.BufferGeometry(); mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
-  const motes = new THREE.Points(mGeo, new THREE.PointsMaterial({ map: texDot, size: 0.035, color: 0xffcf96, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  scene.add(motes);
-
-  // Low mist rolling over the map, same smoke as the chamber behind it.
-  // Flat layers (not sprites), so they never slice through the table or a palace.
-  const mistGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const mist = Array.from({ length: phone ? 3 : 7 }, () => {
-    const s = new THREE.Mesh(mistGeo, new THREE.MeshBasicMaterial({ map: texSmoke, color: 0xa89480, transparent: true, depthWrite: false, depthTest: false, opacity: 0.12 + rnd() * 0.1 }));
-    s.renderOrder = 5; s.position.set((rnd() - 0.5) * W, 0.3 + rnd() * 0.3, (rnd() - 0.5) * H * 0.8); s.scale.setScalar(4 + rnd() * 4); s.rotation.y = rnd() * 6;
-    s.userData.v = (rnd() - 0.5) * 0.18 || 0.06; scene.add(s); return s;
-  });
 
   // ---- Palaces ----
   const P = 2, ACCENT = 0xffc26a;
@@ -299,7 +296,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const c = toWorld(d.pin.x, d.pin.y), g = new THREE.Group(); g.position.copy(c); scene.add(g);
     const p = buildPalace(d); g.add(p.pg);
     const hit = new THREE.Mesh(hitGeo, hitMat); hit.userData.day = d.id; g.add(hit); pickables.push(hit);
-    clusters.set(d.id, { d, g, c, ...p, up: false, anchor: { v: 0 }, focus: { v: 0 } });
+    clusters.set(d.id, { d, g, c, ...p, up: false, anchor: { v: 0 }, focus: { v: 0 }, rumble: { v: 0 } });
   });
   // Warm courtyard glow for the raised palace, and a soft ring that marks a focused tower.
   const court = new THREE.PointLight(0xffb36a, 0, 4, 1.6); scene.add(court);
@@ -334,12 +331,13 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     if (k.up) return; k.up = true;
     const us = k.risers.map(r => r.userData);
     gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
-    gsap.to(us, { grow: 1, duration: 1.25, ease: 'back.out(1.15)', stagger: 0.07, delay });
-    gsap.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.1 });
-    gsap.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 1.5 });
+    gsap.to(us, { grow: 1, duration: 2.1, ease: 'power3.out', stagger: 0.09, delay });
+    gsap.fromTo(k.rumble, { v: 1 }, { v: 0, duration: 2.4, ease: 'power2.in', delay });
+    gsap.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.7 });
+    gsap.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 2.1 });
     gsap.to(k.anchor, { v: 1, duration: 1, delay, ease: 'power2.inOut' });
     gsap.delayedCall(delay + 0.1, () => {
-      for (let i = 0; i < (phone ? 26 : 60); i++) { const a = rnd() * 6.28, r = (0.35 + rnd() * 0.3) * P; spawn(k.c.x + Math.cos(a) * r, 0.03, k.c.z + Math.sin(a) * r, Math.cos(a) * (0.25 + rnd() * 0.5), 0.15 + rnd() * 0.35, Math.sin(a) * (0.25 + rnd() * 0.5), 1 + rnd() * 0.9, 0.3, 0.23, 0.15, 0.94, -0.25); }
+      for (let i = 0; i < (phone ? 30 : 80); i++) { const a = rnd() * 6.28, r = (0.32 + rnd() * 0.12) * P; spawn(k.c.x + Math.cos(a) * r, 0.02, k.c.z + Math.sin(a) * r, Math.cos(a) * (0.1 + rnd() * 0.35), 0.2 + rnd() * 0.5, Math.sin(a) * (0.1 + rnd() * 0.35), 0.8 + rnd() * 0.6, 0.26, 0.2, 0.14, 0.97, -1.6); }
     });
   }
   function lower(k) {
@@ -348,7 +346,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
     gsap.to(us, { on: 0, hl: 0, duration: 0.25 });
     gsap.to(k.flags.map(f => f.userData), { up: 0, duration: 0.3 });
-    gsap.to([...us].reverse(), { grow: 0, duration: 0.6, ease: 'power2.in', stagger: 0.025, delay: 0.1 });
+    gsap.to([...us].reverse(), { grow: 0, duration: 0.8, ease: 'power2.in', stagger: 0.03, delay: 0.1 });
+    gsap.fromTo(k.rumble, { v: 0.6 }, { v: 0, duration: 1.1, delay: 0.1 });
     gsap.to(k.anchor, { v: 0, duration: 0.7, ease: 'power2.inOut' });
   }
   let built = false;
@@ -370,7 +369,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
     raise(k, prev ? 0.9 : 0.5);
-    gsap.to(courtState, { v: 1, duration: 1.4, delay: prev ? 2 : 1.6 });
+    gsap.to(courtState, { v: 1, duration: 1.4, delay: prev ? 2.6 : 2.2 });
   }
   function setHover(id) { hoverId = id; }
   function setFocusEvent(i) {
@@ -408,7 +407,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   };
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    const dpr = Math.min(devicePixelRatio, phone ? 1.5 : 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    const dpr = phone ? Math.min(devicePixelRatio, 1.5) : Math.min(2, Math.max(devicePixelRatio, 1.5)); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     if (composer) { composer.setPixelRatio(dpr); composer.setSize(w, h); }
     const a = w / h, changed = Math.abs(a - aspect) > 0.02; aspect = a; camera.aspect = a; camera.updateProjectionMatrix();
     if (changed && !rigTween?.isActive()) Object.assign(rig, activeId ? focusOn(activeId) : overview());
@@ -420,9 +419,11 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
 
+    let shake = 0;
     for (const k of clusters.values()) {
       const shown = k.up || k.risers.some(r => r.userData.grow > 0.001);
       k.pg.visible = shown; if (!shown) continue;
+      const q = k.rumble.v * 0.006; k.pg.position.set((rnd() - 0.5) * q, 0, (rnd() - 0.5) * q); shake = Math.max(shake, k.rumble.v);
       for (const r of k.risers) {
         const u = r.userData; r.visible = u.grow > 0.001; r.position.y = u.y0 - (1 - u.grow) * (u.h + 0.04);
         const dim = u.ev === undefined ? 1 - k.focus.v * 0.45 : 1 - k.focus.v * 0.45 * (1 - u.hl);
@@ -449,13 +450,11 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       pCol[j] = pBase[j] * a; pCol[j + 1] = pBase[j + 1] * a; pCol[j + 2] = pBase[j + 2] * a;
     }
     pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
-    for (let i = 0; i < MOTES; i++) { const j = i * 3, s = mSeed[i]; mPos[j] += Math.sin(t * 0.13 + s) * dt * 0.05; mPos[j + 1] += Math.sin(t * 0.21 + s * 2) * dt * 0.03; mPos[j + 2] += Math.cos(t * 0.11 + s) * dt * 0.04; }
-    mGeo.attributes.position.needsUpdate = true;
-    mist.forEach(s => { s.position.x += s.userData.v * dt; if (s.position.x > W / 2 + 3) s.position.x = -W / 2 - 3; if (s.position.x < -W / 2 - 3) s.position.x = W / 2 + 3; s.rotation.y += dt * 0.02; });
     candles.forEach(c => { const f = 0.75 + 0.25 * Math.sin(t * 9 + c.seed) * Math.sin(t * 5.3 + c.seed * 2) + 0.08 * Math.sin(t * 23 + c.seed); c.light.intensity = 3 * f; c.halo.material.opacity = 0.45 * f; });
 
     if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
     placeCamera();
+    if (shake > 0.01) { camera.position.y += (rnd() - 0.5) * shake * 0.012; camera.position.x += (rnd() - 0.5) * shake * 0.008; }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();
     const sig = camera.matrixWorld.elements.map(n => n.toFixed(4)).join() + aspect;
@@ -474,10 +473,10 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click);
       rigTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
-      clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
+      clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));
-      [tableTex, litTex, env, texStone, texRoof, texDot, texSmoke].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
+      [tableTex, litTex, env, texStone, texRoof, texDot].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
     },
   };
 }
