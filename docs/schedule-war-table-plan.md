@@ -81,3 +81,5 @@ Run the dev server, open `/schedule` and test these sizes:
 - 1024x768 (tablet)
 - 375x812 (phone)
 - `?webgl=off` (flat fallback)
+
+Next site-wide animations (credits reveals, tile flips, pass sigil, iris transition, astrolabe intro) are planned in [animation-plans.md](animation-plans.md).
