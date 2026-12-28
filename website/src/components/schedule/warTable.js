@@ -107,36 +107,66 @@ function triplanar(mat, tex, scale, bump = 0.9) {
 
 
 // The painting is a photo of a framed table on a dark floor. Only the map inside the carved frame is
-// used: the board runs it out endlessly (mirrored at the frame line, see endlessMap) and overlays fade
-// out before the frame, so there is no square edge, frame or corner candles.
+// used: the board surrounds it with an endless sea (see endlessMap) and overlays fade out before the
+// frame, so there is no square edge, frame or corner candles.
 // Inner edge of the frame in image UV (x from left, y from top), measured on painted-table.webp.
 const MAP_EDGE = { x0: 0.142, x1: 0.858, y0: 0.168, y1: 0.795 };
 const MAP_LO = [MAP_EDGE.x0, 1 - MAP_EDGE.y1], MAP_HI = [MAP_EDGE.x1, 1 - MAP_EDGE.y0]; // in plane UV (v up)
 
-// Board material: the map region repeats outward as mirror images, so every seam joins up, and the
-// copies darken with distance so the real map stays the bright centre and the far reaches sink into BG.
+// Board material: the painted map shows once, its edge breaks into a ragged coastline, and an endless
+// dark sea runs out from it, with faint wind-rose lines like an old sea chart and a slow swell.
+// The far sea sinks into BG so the board has no edge. mat.userData.sea.value is the clock.
 function endlessMap(mat, w, h, bg) {
+  const sea = { value: 0 }; mat.userData.sea = sea;
   mat.onBeforeCompile = sh => {
-    sh.uniforms.bgTone = { value: new THREE.Color(bg) };
+    sh.uniforms.bgTone = { value: new THREE.Color(bg) }; sh.uniforms.seaTime = sea;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 bgTone;
+uniform float seaTime;
 const vec2 mapLo = vec2(${MAP_LO[0]}, ${MAP_LO[1]}), mapHi = vec2(${MAP_HI[0]}, ${MAP_HI[1]});
 const vec2 board = vec2(${w.toFixed(1)}, ${h.toFixed(1)});
-// World distance from the real map region (0 inside it).
-float mapOut(vec2 uv) { return length(max(max(mapLo - uv, uv - mapHi), 0.0) * board); }`)
+float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y);
+}
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+// Thin lines radiating from a wind rose at c, in world units.
+float rose(vec2 p, vec2 c, float width) {
+  vec2 q = p - c; float r = length(q), a = atan(q.y, q.x);
+  float k = abs(fract(a * 16.0 / PI + 0.5) - 0.5) * (PI / 16.0) * r;
+  return (1.0 - smoothstep(0.0, width, k)) * smoothstep(0.3, 1.2, r);
+}`)
       .replace('#include <map_fragment>', `
-  vec2 mt = (vMapUv - mapLo) / (mapHi - mapLo);
-  mt = 1.0 - abs(mod(mt, 2.0) - 1.0);
-  // Gradients from the unfolded UV: no mip seams along the mirror lines.
-  vec4 sampledDiffuseColor = textureGrad(map, mapLo + mt * (mapHi - mapLo), dFdx(vMapUv), dFdy(vMapUv));
+  vec4 sampledDiffuseColor = texture2D(map, clamp(vMapUv, mapLo, mapHi));
   diffuseColor *= sampledDiffuseColor;`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-{ float d = mapOut(vMapUv);
-  gl_FragColor.rgb *= mix(1.0, 0.62, smoothstep(0.0, 2.5, d));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, bgTone, smoothstep(6.0, 26.0, d)); }`);
+{
+  vec2 p = (vMapUv - 0.5) * board;                                   // world x, -z
+  vec2 lo = (mapLo - 0.5) * board + 0.25, hi = (mapHi - 0.5) * board - 0.25;
+  vec2 dd = max(lo - p, p - hi);
+  float out_ = length(max(dd, 0.0)), sd = out_ + min(max(dd.x, dd.y), 0.0); // signed: negative inside
+  // Ragged coastline: the map dissolves into water over a noisy band.
+  float n = fbm(p * 0.9) - 0.5, n2 = fbm(p * 3.1 + 7.0) - 0.5;
+  float coast = sd + n * 0.55 + n2 * 0.18;
+  float land = 1.0 - smoothstep(-0.05, 0.12, coast);
+  // Sea: deep ink teal, a slow swell and a fine shimmer.
+  float swell = fbm(p * 0.45 + vec2(seaTime * 0.025, seaTime * 0.012));
+  float ripple = fbm(p * 2.6 - vec2(seaTime * 0.06, -seaTime * 0.04));
+  vec3 deep = vec3(0.011, 0.027, 0.034), crest = vec3(0.04, 0.078, 0.084);
+  vec3 seaCol = mix(deep, crest, smoothstep(0.35, 0.8, swell)) + vec3(0.05, 0.07, 0.066) * pow(ripple, 3.0);
+  // Old-chart wind roses: one on the map centre, others out at sea.
+  float lines = max(rose(p, vec2(0.0), 0.012), max(max(rose(p, vec2(-11.5, 1.5), 0.01), rose(p, vec2(11.5, -1.5), 0.01)), max(rose(p, vec2(2.0, 7.5), 0.01), rose(p, vec2(-2.0, -7.5), 0.01))));
+  seaCol += vec3(0.11, 0.08, 0.035) * lines * 0.6;
+  // Shallows: lighter water and a faint gilt shoreline just off the land.
+  float shore = smoothstep(0.5, 0.0, abs(coast - 0.12));
+  seaCol = mix(seaCol, vec3(0.055, 0.095, 0.09), smoothstep(0.7, 0.0, coast) * 0.6) + vec3(0.16, 0.115, 0.05) * shore * 0.35;
+  gl_FragColor.rgb = mix(seaCol, gl_FragColor.rgb, land);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, bgTone, smoothstep(8.0, 28.0, out_));
+}`);
   };
-  mat.customProgramCacheKey = () => 'endless-map';
+  mat.customProgramCacheKey = () => 'endless-sea';
   return mat;
 }
 function edgeFade(mat, to) {
@@ -197,7 +227,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const TABLE = phone ? 0.8 : 1.05;
   const tableMat = endlessMap(new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false }), W, H, BG);
   tableMat.color.setScalar(TABLE);
-  // One big board; its UVs run past 0..1 at the painting's scale so the shader can mirror the map outward.
+  // One big board; its UVs run past 0..1 at the painting's scale so the shader can draw sea beyond the map.
   const BOARD = 160, boardGeo = new THREE.PlaneGeometry(BOARD, BOARD), bp = boardGeo.attributes.position, buv = boardGeo.attributes.uv;
   for (let i = 0; i < bp.count; i++) buv.setXY(i, bp.getX(i) / W + 0.5, bp.getY(i) / H + 0.5);
   const table = new THREE.Mesh(boardGeo, tableMat);
@@ -627,6 +657,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   function loop() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    tableMat.userData.sea.value = t;
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
     const ze = 1 - Math.exp(-dt * 9); zoom.v += (zoom.to - zoom.v) * ze; pan.x += (pan.tx - pan.x) * ze; pan.z += (pan.tz - pan.z) * ze;
 
