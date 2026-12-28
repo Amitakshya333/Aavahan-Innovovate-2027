@@ -373,10 +373,6 @@ export default function SchedulePage() {
         )}
       </main>
 
-      <footer className="sch-footer">
-        <p>Sambalpur University Institute of Information Technology · Burla</p>
-      </footer>
-
       <AnimatePresence>
         {!introDone && !reduce && (
           <motion.div className="sch-intro" initial={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-label="Schedule introduction">

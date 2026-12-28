@@ -689,16 +689,6 @@
 }
 .sch-intro-skip:hover { color: var(--ivory); }
 
-/* Footer */
-.sch-footer {
-  position: relative; z-index: 2;
-  margin-top: 36px; padding: 22px 24px 32px;
-  text-align: center;
-  color: #8C8273;
-  font: 500 0.8rem/1.6 'Hanken Grotesk', sans-serif;
-  border-top: 1px solid rgba(128, 97, 61, 0.16);
-}
-
 /* Tablet — stacked composition */
 @media (max-width: 1099px) {
   .sch-stage, .sch-stage.is-open { grid-template-columns: 1fr; gap: 22px; }
@@ -795,7 +785,6 @@
 .sch-page.is-full.is-open .sch-selector { opacity: 0; transform: translate(-50%, 18px) scale(0.94); pointer-events: none; }
 .sch-page.is-full .sch-map-hint { bottom: 104px; }
 .sch-page.is-full .sch-map-pager { bottom: 24px; }
-.sch-page.is-full .sch-footer { margin-top: 0; }
 
 /* Desktop: the day's decree is a drawer over the right of the table. */
 @media (min-width: 1100px) {
