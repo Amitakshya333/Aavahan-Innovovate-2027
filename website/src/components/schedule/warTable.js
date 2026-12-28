@@ -333,8 +333,17 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
   const rig = { tx: 0, ty: 0, tz: 0.3, tilt: 0.5, dist: 17, yaw: 0 }, parallax = { x: 0, y: 0, cx: 0, cy: 0 };
   let aspect = 16 / 9, activeId = null, hoverId = null, focusEv = null, rigTween;
+  // Target insets (px) of page UI over the canvas; the palace is framed in the space left over.
+  const insetTo = { top: 0, right: 0, bottom: 0 };
   // A palace is taller than wide, so a portrait screen frames it without backing off for width.
-  const fit = () => aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
+  // Back off further by the share of the canvas height that page UI covers, so the spires clear the header.
+  const fit = () => {
+    const w = canvas.clientWidth || 16, h = canvas.clientHeight || 9;
+    const fh = h - insetTo.top - insetTo.bottom, fw = w - insetTo.right;
+    if (fh < h * 0.3 || fw < w * 0.3) return aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
+    const a = fw / fh, base = a < 1 ? 1.25 : Math.max(1, 1.5 / a);
+    return base * (h / fh) * 1.08;
+  };
   // Portrait screens crop the table's sides (drag to pan) rather than shrinking it to a strip.
   const overview = () => ({ tx: 0, ty: 0, tz: 0.25, tilt: aspect < 1 ? 0.42 : 0.56, dist: 12.4 * Math.max(1, 1.78 / aspect) ** (aspect < 1 ? 0.55 : 1), yaw: 0 });
   const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.84, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
@@ -383,7 +392,14 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // Screen insets (px) covered by page UI; the view shifts so the scene centres in what is left.
   const inset = { top: 0, right: 0, bottom: 0 };
   let insetTween;
-  const setInset = (to = {}) => { insetTween?.kill(); insetTween = gsap.to(inset, { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0, duration: 0.9, ease: 'power3.inOut' }); };
+  const setInset = (to = {}) => {
+    const next = { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0 };
+    const moved = next.top !== insetTo.top || next.right !== insetTo.right || next.bottom !== insetTo.bottom;
+    Object.assign(insetTo, next);
+    insetTween?.kill(); insetTween = gsap.to(inset, { ...next, duration: 0.9, ease: 'power3.inOut' });
+    // A palace already in view re-frames for the new free space (e.g. the side panel opening on resize).
+    if (moved && activeId && !rigTween?.isActive()) { bakeZoom(); moveRig(focusOn(activeId), 0.9); }
+  };
   const applyInset = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     const ox = inset.right / 2, oy = (inset.bottom - inset.top) / 2;
