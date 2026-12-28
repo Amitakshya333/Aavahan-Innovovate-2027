@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLocation } from 'wouter';
 import { createSound } from '../sound.js';
+import { setSoundOn } from '../sfx.js';
 import { useSite } from '../lib/site.jsx';
 const LINKS = [['kingdoms', 'Kingdoms'], ['events', 'Events'], ['pass', 'Royal pass'], ['tshirt', 'T-shirt'], ['/schedule', 'Schedule'], ['/gallery', 'Gallery']];
 /** `ui` exists on the home page only; elsewhere the links lead back to it. */
@@ -10,7 +11,7 @@ export default function Header({ ui, full }) {
   const [past, setPast] = useState(false), [open, setOpen] = useState(false), [on, setOn] = useState(false), sound = useRef(null);
   useEffect(() => { const f = () => setPast(scrollY > innerHeight * .6); f(); addEventListener('scroll', f, { passive: true }); return () => { removeEventListener('scroll', f); sound.current?.dispose(); }; }, []);
   useEffect(() => { if (!open) return; const f = e => e.key === 'Escape' && setOpen(false); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open]);
-  const toggle = () => { sound.current ??= createSound(); on ? sound.current.stop() : sound.current.play(); setOn(!on); };
+  const toggle = () => { sound.current ??= createSound(); on ? sound.current.stop() : sound.current.play(); setSoundOn(!on); setOn(!on); };
   const go = id => { setOpen(false); if (id.startsWith('/')) { nav(id); return; } ui ? ui.goTo(id) : nav(id === 'home' ? '/' : `/#${id}`); };
   const SoundButton = ui && <button className="icon" aria-pressed={on} aria-label="Sound" title={on ? 'Turn sound off' : 'Turn sound on'} onClick={toggle}><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 8.5v5h3.5L11 17V5L6.500 8.500Z" />{on ? <path d="M14 8a4.500 4.500 0 0 1 0 6M16.500 5.500a8 8 0 0 1 0 11" /> : <path d="m14.500 8.500 5 5m0-5-5 5" />}</svg></button>;
   return <header className={`top ${past || !full ? 'past' : ''} ${open ? 'open' : ''}`}>

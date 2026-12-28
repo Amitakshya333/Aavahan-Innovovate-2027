@@ -13,10 +13,10 @@ import Finale from './components/Finale.jsx';
 import { Link } from 'wouter';
 import { useSite } from './lib/site.jsx';
 import { EventDialog, RegisterDialog } from './components/Dialogs.jsx';
+import { calm } from './lib/motion.js';
 
 gsap.registerPlugin(ScrollTrigger);
 const params = new URLSearchParams(location.search);
-const calm = params.get('motion') === 'off' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hasGL = (() => { if (params.get('webgl') === 'off') return false; try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
 
 export default function App() {
