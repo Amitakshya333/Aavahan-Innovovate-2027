@@ -312,6 +312,24 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   mark.position.y = 0.012; scene.add(mark);
 
+  // Small hinged markers carry the selection toward the chosen stop.
+  const trail = new THREE.Group();
+  const trailGeometry = new THREE.BoxGeometry(0.36, 0.035, 0.25);
+  const trailMaterial = new THREE.MeshStandardMaterial({ color: 0x9f8052, metalness: 0.55, roughness: 0.5 });
+  const trailTiles = Array.from({ length: 5 }, () => {
+    const tile = new THREE.Mesh(trailGeometry, trailMaterial);
+    trail.add(tile);
+    return tile;
+  });
+  trail.visible = false;
+  scene.add(trail);
+  const dayMark = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.76, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+  );
+  dayMark.position.y = 0.025;
+  scene.add(dayMark);
+
   // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
   const rig = { tx: 0, ty: 0, tz: 0.3, tilt: 0.5, dist: 17, yaw: 0 }, parallax = { x: 0, y: 0, cx: 0, cy: 0 };
   let aspect = 16 / 9, activeId = null, hoverId = null, focusEv = null, rigTween;
@@ -418,8 +436,22 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
     gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
     gsap.to(courtState, { v: 0, duration: 0.3 });
-    if (!activeId) { aimShadow(null); moveRig(overview(), 1.6); return; }
+    if (!activeId) { gsap.killTweensOf(dayMark.material); dayMark.material.opacity = 0; trail.visible = false; aimShadow(null); moveRig(overview(), 1.6); return; }
     const k = clusters.get(activeId); aimShadow(k.c);
+    trail.visible = true;
+    dayMark.position.set(k.c.x, 0.025, k.c.z);
+    dayMark.material.color.set(k.d.accent);
+    gsap.killTweensOf(dayMark.material);
+    dayMark.material.opacity = 0;
+    const from = prev ? prev.c : new THREE.Vector3(k.c.x - 2.5, 0, k.c.z + 1);
+    trailTiles.forEach((tile, i) => {
+      gsap.killTweensOf(tile.rotation);
+      tile.position.lerpVectors(from, k.c, 0.35 + i * 0.1);
+      tile.position.y = 0.04;
+      tile.rotation.set(0, Math.atan2(k.c.x - from.x, k.c.z - from.z), 0);
+      gsap.fromTo(tile.rotation, { x: -Math.PI / 2 }, { x: 0, duration: 0.35, delay: i * 0.1, ease: 'power2.out' });
+    });
+    gsap.to(dayMark.material, { opacity: 0.9, duration: 0.3, delay: 0.55 });
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
     raise(k, prev ? 0.9 : 0.5);
@@ -591,7 +623,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('pointerdown', dDown); canvas.removeEventListener('pointermove', dMove); canvas.removeEventListener('pointerup', dUp); canvas.removeEventListener('pointercancel', dUp);
       canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
-      rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
+      trailTiles.forEach(tile => gsap.killTweensOf(tile.rotation)); gsap.killTweensOf(dayMark.material); trailGeometry.dispose(); trailMaterial.dispose(); dayMark.geometry.dispose(); dayMark.material.dispose(); rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));

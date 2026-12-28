@@ -73,32 +73,45 @@ html.intro-fade:not(.intro) header.top,html.intro-fade:not(.intro) .hero-foot,ht
 .intro-skip{position:fixed;right:24px;bottom:24px;z-index:60;font:500 .8rem/1 var(--body,inherit);letter-spacing:.18em;text-transform:uppercase;color:#e9d7ae;background:rgb(12 13 16/.5);border:1px solid rgb(200 164 92/.5);border-radius:999px;padding:11px 18px;cursor:pointer;animation:introIn .6s 1s both}
 .intro-skip:hover,.intro-skip:focus-visible{border-color:#c8a45c;color:#fff}
 
-.group-landmark {
-  display: block;
-  object-fit: contain;
-  pointer-events: none;
-}
-.names .group-landmark {
+/* Bridge crossing resolves into two readable festival choices. */
+.bridge-trails {
   position: absolute;
-  bottom: 100%;
-  left: 50%;
-  width: clamp(56px, 6vw, 86px);
-  height: clamp(46px, 5vw, 72px);
-  transform: translateX(-50%);
-  filter: drop-shadow(0 3px 2px rgb(0 0 0 / .65));
-  pointer-events: inherit;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  perspective: 500px;
 }
-.rows .group-landmark {
-  flex: none;
-  width: 52px;
-  height: 48px;
+.at-land .bridge-trails { opacity: calc(1 - var(--bridge-reveal, 0)); }
+.bridge-trails i {
+  position: absolute;
+  bottom: -15%;
+  left: 25%;
+  width: 4px;
+  height: 70%;
+  background: repeating-linear-gradient(0deg, #edb867 0 12px, transparent 12px 18px);
+  box-shadow: 0 0 18px #e6a24c;
+  transform: rotate(22deg) scaleY(var(--bridge-reveal, 0));
+  transform-origin: top;
 }
-.rows .group-landmark ~ span {
-  margin-left: auto;
+.bridge-trails i + i {
+  left: auto;
+  right: 25%;
+  background: #86d8f4;
+  box-shadow: 0 0 18px #63b5e3;
+  transform: rotate(-22deg) scaleY(var(--bridge-reveal, 0));
 }
-
-/* The Robotics tower sits high on the map, close to the navigation. */
-.names .innovovate .group-landmark {
-  top: 100%;
-  bottom: auto;
+.choose .kingdom {
+  background: linear-gradient(160deg, rgb(20 22 26 / .96), rgb(12 13 16 / .9));
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-top: 3px solid var(--tone);
+}
+.kingdom small { color: #f2eee5; }
+.kingdom-action { margin-top: 14px; color: var(--tone); font-size: 1rem; }
+.kingdom:focus-visible { outline: 3px solid var(--tone); outline-offset: 5px; }
+@media(max-width:899px) and (orientation:portrait) {
+  .choose { justify-content: flex-end; gap: 14px; padding: 80px 20px 28px; }
+  .choose .kingdom { width: 100%; max-width: 420px; padding: 18px; }
+  .choose .kingdom img { width: auto; max-width: 80%; height: 48px; object-fit: contain; }
+  .choose .kingdom small { font-size: 16px; }
+  .kingdom-action { margin-top: 8px; }
 }
