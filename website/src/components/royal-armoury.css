@@ -5,7 +5,8 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  padding: clamp(48px, 6vw, 78px) 0 clamp(56px, 7vw, 92px);
+  scroll-margin-top: 80px;
+  padding: clamp(84px, 6.5vw, 96px) 0 clamp(40px, 4.5vw, 60px);
   color: var(--ra-copy);
   background: var(--obsidian);
 }
@@ -25,29 +26,17 @@
 
 .ra-backdrop::before {
   position: absolute;
-  inset: -16px;
+  inset: 0;
   background-image:
     linear-gradient(90deg, rgb(7 8 9 / 35%), rgb(7 8 9 / 12%) 45%, rgb(7 8 9 / 42%)),
-    url('/merch/armoury-background.webp');
-  background-position: center;
-  background-size: cover;
+    url('/merch/armoury-background-4k.webp');
+  background-position: center, center;
+  background-size: cover, 100% auto;
   background-repeat: no-repeat;
-  filter: brightness(.7) saturate(.76);
-  transform: translate3d(var(--ra-bg-x, 0px), var(--ra-bg-y, 0px), 0) scale(1.035);
+  filter: brightness(.78) saturate(.88);
+  transform: translate3d(var(--ra-bg-x, 0px), var(--ra-bg-y, 0px), 0);
   transition: transform .7s cubic-bezier(.2, .7, .2, 1);
   content: '';
-}
-
-@media (min-width: 901px) {
-  .ra-backdrop::before {
-    background-position: center, 90% center;
-  }
-}
-
-@media (min-width: 1360px) {
-  .ra-backdrop::before {
-    background-position: center, 100% center;
-  }
 }
 
 .ra-vignette {
@@ -67,6 +56,7 @@
   justify-items: center;
   gap: 12px;
   margin: 0 auto clamp(22px, 3vw, 38px);
+  scroll-margin-top: 80px;
   text-align: center;
 }
 
@@ -86,16 +76,18 @@
 }
 
 .ra-crest {
+  flex: 0 0 auto;
   width: clamp(34px, 4vw, 52px);
   max-height: 58px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 12px rgb(0 0 0 / 45%));
+  filter: drop-shadow(0 2px 5px rgb(0 0 0 / 38%));
 }
 
 .ra-title {
+  min-width: 0;
   color: #f2ead9;
-  font: 400 clamp(2rem, 5vw, 4rem)/1.1 var(--title);
-  letter-spacing: .095em;
+  font: 400 clamp(1.85rem, 4.6vw, 3.7rem)/1.1 var(--title);
+  letter-spacing: .075em;
   text-transform: uppercase;
 }
 
@@ -120,9 +112,9 @@
 
 .ra-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.32fr) minmax(300px, .78fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, .8fr);
   align-items: center;
-  gap: clamp(30px, 5vw, 82px);
+  gap: clamp(24px, 4vw, 64px);
 }
 
 .ra-stage-column,
@@ -140,8 +132,8 @@
   isolation: isolate;
   width: 100%;
   min-height: 460px;
-  max-height: 700px;
-  aspect-ratio: 1.12;
+  max-height: 620px;
+  aspect-ratio: 1.22;
   overflow: hidden;
   background: transparent;
 }
@@ -153,9 +145,9 @@
   width: min(43%, 310px);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(246 161 67 / 32%), rgb(177 91 28 / 14%) 36%, transparent 72%);
-  filter: blur(16px);
-  opacity: .38;
+  background: radial-gradient(ellipse, rgb(246 161 67 / 18%), rgb(177 91 28 / 7%) 42%, transparent 74%);
+  filter: blur(22px);
+  opacity: .22;
   pointer-events: none;
   mix-blend-mode: screen;
 }
@@ -185,9 +177,9 @@
 .ra-pedestal {
   position: absolute;
   z-index: 2;
-  bottom: -7%;
+  bottom: -5.7%;
   left: 50%;
-  width: min(74%, 570px);
+  width: min(66%, 500px);
   height: auto;
   object-fit: contain;
   opacity: .93;
@@ -199,13 +191,14 @@
 .ra-product-shadow {
   position: absolute;
   z-index: 2;
-  bottom: 28%;
+  bottom: 30%;
   left: 50%;
-  width: 34%;
-  height: 6%;
+  width: 28%;
+  height: 3.5%;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgb(0 0 0 / 78%), rgb(0 0 0 / 28%) 45%, rgb(0 0 0 / 9%) 68%, transparent 82%);
-  opacity: .78;
+  background: radial-gradient(ellipse, rgb(0 0 0 / 72%), rgb(0 0 0 / 34%) 48%, rgb(0 0 0 / 10%) 72%, transparent 86%);
+  filter: blur(1px);
+  opacity: .68;
   pointer-events: none;
   translate: -50% 0;
 }
@@ -260,83 +253,79 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter:
-    drop-shadow(-3px 2px 4px rgb(238 163 75 / 24%))
-    drop-shadow(3px 1px 5px rgb(176 197 220 / 15%))
-    drop-shadow(0 18px 22px rgb(0 0 0 / 38%));
+  filter: drop-shadow(0 10px 9px rgb(0 0 0 / 35%));
+  transform: translateY(-10%) scale(.98);
 }
 
 .ra-shirt--back img {
-  transform: translateY(-11.5%) scale(.94);
+  /* The back artwork has larger transparent top and bottom margins than the front. */
+  transform: translateY(-18%) scale(.94);
   transform-origin: center;
 }
 
-.ra-stage-mark {
-  position: absolute;
-  z-index: 5;
-  right: 18px;
-  bottom: 15px;
-  color: rgb(234 211 155 / 76%);
-  font: 400 .64rem/1.4 var(--title);
-  letter-spacing: .15em;
-  text-align: right;
-  text-transform: uppercase;
-}
-
-.ra-stage-mark span {
-  padding: 0 5px;
-  color: var(--ra-gold);
+.ra-stage-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
 }
 
 .ra-view-controls {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: fit-content;
-  margin: 15px auto 0;
-  padding: 4px;
-  border: 1px solid rgb(199 164 93 / 36%);
-  background: rgb(10 11 12 / 72%);
+  gap: 7px;
+  min-width: 0;
 }
 
 .ra-view-controls button {
-  min-width: 78px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid transparent;
-  color: #c9c0b1;
+  min-width: 70px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  color: #d7cdbd;
+  background: transparent;
   font: 400 .74rem/1 var(--title);
   letter-spacing: .12em;
   text-transform: uppercase;
-  transition: color .2s, background .2s, border-color .2s;
+  transition: color .2s, border-color .2s;
 }
 
 .ra-view-controls button:hover,
 .ra-view-controls button[aria-pressed='true'] {
-  border-color: var(--ra-gold);
+  border-bottom-color: var(--ra-gold);
   color: #f6e8c5;
-  background: rgb(199 164 93 / 13%);
-}
-
-.ra-view-controls button[aria-pressed='true'] {
-  box-shadow: inset 0 -2px 0 var(--ra-gold);
 }
 
 .ra-view-hint {
-  margin-left: 7px;
-  color: rgb(211 201 183 / 68%);
-  font-size: .84rem;
+  margin-left: 5px;
+  color: rgb(230 222 208 / 76%);
+  font-size: .78rem;
+  white-space: nowrap;
 }
 
 .ra-product-info {
+  position: relative;
+  isolation: isolate;
   display: grid;
   align-content: center;
   justify-items: start;
-  gap: 19px;
-  max-width: 460px;
+  gap: 16px;
+  max-width: 480px;
   transform: translate3d(var(--ra-copy-x, 0px), var(--ra-copy-y, 0px), 0);
   transition: transform .65s cubic-bezier(.2, .7, .2, 1);
+}
+
+.ra-product-info::before {
+  position: absolute;
+  z-index: -1;
+  inset: -64px -48px;
+  background: radial-gradient(ellipse at center, rgb(7 8 9 / 78%), rgb(7 8 9 / 58%) 50%, transparent 84%);
+  content: '';
+  pointer-events: none;
 }
 
 .ra-product-overline {
@@ -345,14 +334,16 @@
 }
 
 .ra-product-info h3 {
+  max-width: 100%;
   color: #f4eddf;
-  font: 400 clamp(1.6rem, 2.5vw, 2.25rem)/1.2 var(--title);
+  font: 400 clamp(1.45rem, 2.25vw, 2rem)/1.2 var(--title);
   letter-spacing: .035em;
+  text-wrap: balance;
 }
 
 .ra-description {
   max-width: 42ch;
-  color: #c3bdb2;
+  color: #ddd4c7;
   font-size: 1rem;
   line-height: 1.8;
 }
@@ -555,6 +546,12 @@
     gap: 32px;
   }
 
+  .ra-stage {
+    min-height: 360px;
+    max-height: 500px;
+    aspect-ratio: 1.4;
+  }
+
   .ra-stage-column {
     width: min(100%, 700px);
     margin-inline: auto;
@@ -573,7 +570,11 @@
 
 @media (max-width: 560px) {
   .royal-armoury {
-    padding: 44px 0 60px;
+    padding: 72px 0 40px;
+  }
+
+  .ra-backdrop::before {
+    background-image: none;
   }
 
   .ra-heading {
@@ -588,8 +589,8 @@
   }
 
   .ra-title {
-    font-size: clamp(1.35rem, 6.3vw, 1.8rem);
-    letter-spacing: .045em;
+    font-size: clamp(1.3rem, 5.8vw, 1.65rem);
+    letter-spacing: .035em;
   }
 
   .ra-crest {
@@ -597,36 +598,54 @@
   }
 
   .ra-stage {
-    min-height: 390px;
-    max-height: 480px;
-    aspect-ratio: .94;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: 941 / 1672;
+    background: url('/merch/screen-mobile.webp') center / cover no-repeat;
+  }
+
+  .ra-stage::after {
+    position: absolute;
+    z-index: 1;
+    inset: 86% 0 0;
+    background: linear-gradient(180deg, transparent, var(--obsidian));
+    content: '';
+    pointer-events: none;
   }
 
   .ra-pedestal {
-    bottom: -4%;
-    width: 90%;
+    display: none;
   }
 
   .ra-product-trigger {
-    inset: 3% 9% 9%;
-    width: 82%;
-    height: 88%;
+    inset: auto;
+    left: 8%;
+    bottom: 6%;
+    width: 84%;
+    height: auto;
+    aspect-ratio: 1755 / 2194;
+    margin: 0;
+  }
+
+  .ra-shirt--back img {
+    transform: translateY(-19.5%) scale(.94);
   }
 
   .ra-product-shadow {
-    bottom: 31%;
+    bottom: 32%;
     width: 38%;
   }
 
-  .ra-stage-mark {
-    right: 10px;
-    bottom: 9px;
-    font-size: .56rem;
+  .ra-stage-meta {
+    flex-direction: column;
+    gap: 0;
   }
 
   .ra-view-controls {
+    justify-content: center;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 0 8px;
+    width: 100%;
   }
 
   .ra-view-controls button {
@@ -638,10 +657,15 @@
     flex-basis: 100%;
     margin: 3px 0 0;
     text-align: center;
+    white-space: normal;
   }
 
   .ra-product-info {
-    gap: 14px;
+    gap: 12px;
+  }
+
+  .ra-product-info h3 {
+    font-size: clamp(1.35rem, 5.6vw, 1.65rem);
   }
 
   .ra-description {

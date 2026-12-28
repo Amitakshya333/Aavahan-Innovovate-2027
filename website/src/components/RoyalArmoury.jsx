@@ -7,7 +7,7 @@ import './royal-armoury.css';
 
 const MERCH = {
   name: 'INNOVOVATE × AAVAHAN 2027',
-  title: 'Official Edition T-Shirt',
+  title: 'Official Edition T‑Shirt',
   description:
     'An exclusive fest edition crafted for the realm. Carry the spirit of innovation and culture with the official INNOVOVATE × AAVAHAN 2027 merchandise.',
   price: 449,
@@ -63,26 +63,28 @@ export default function RoyalArmoury() {
       }
 
       const leftTorch = gsap.to('.ra-torch-light--left', {
-        opacity: 0.72,
-        scale: 1.08,
-        duration: 2.5,
+        opacity: () => gsap.utils.random(0.24, 0.38),
+        scale: () => gsap.utils.random(1, 1.045),
+        duration: () => gsap.utils.random(0.55, 1.2),
         ease: 'sine.inOut',
         repeat: -1,
+        repeatRefresh: true,
         yoyo: true,
       });
       const rightTorch = gsap.to('.ra-torch-light--right', {
-        opacity: 0.68,
-        scale: 1.05,
-        duration: 3.1,
-        delay: 0.55,
+        opacity: () => gsap.utils.random(0.2, 0.34),
+        scale: () => gsap.utils.random(1, 1.04),
+        duration: () => gsap.utils.random(0.65, 1.35),
+        delay: 0.35,
         ease: 'sine.inOut',
         repeat: -1,
+        repeatRefresh: true,
         yoyo: true,
       });
       const levitation = gsap.timeline({ repeat: -1, yoyo: true, defaults: { ease: 'sine.inOut' } });
       levitation
-        .to('.ra-product-float', { y: -6, duration: 3.2 }, 0)
-        .to('.ra-product-shadow', { scaleX: 1.08, opacity: 0.45, duration: 3.2 }, 0);
+        .to('.ra-product-float', { y: -8, duration: 3.4 }, 0)
+        .to('.ra-product-shadow', { scaleX: 1.12, scaleY: 0.88, opacity: 0.46, duration: 3.4 }, 0);
       animations.push(leftTorch, rightTorch, levitation);
     }, section);
 
@@ -107,16 +109,16 @@ export default function RoyalArmoury() {
     const bounds = section.getBoundingClientRect();
     const x = (event.clientX - bounds.left - bounds.width / 2) / (bounds.width / 2);
     const y = (event.clientY - bounds.top - bounds.height / 2) / (bounds.height / 2);
-    section.style.setProperty('--ra-bg-x', `${x * -5}px`);
-    section.style.setProperty('--ra-bg-y', `${y * -4}px`);
-    section.style.setProperty('--ra-stage-x', `${x * 5}px`);
-    section.style.setProperty('--ra-stage-y', `${y * 4}px`);
-    section.style.setProperty('--ra-pedestal-x', `${x * -3}px`);
-    section.style.setProperty('--ra-pedestal-y', `${y * 2}px`);
-    section.style.setProperty('--ra-shirt-x', `${x * 8}px`);
-    section.style.setProperty('--ra-shirt-y', `${y * 5}px`);
-    section.style.setProperty('--ra-copy-x', `${x * -3}px`);
-    section.style.setProperty('--ra-copy-y', `${y * -2}px`);
+    section.style.setProperty('--ra-bg-x', `${x * -4}px`);
+    section.style.setProperty('--ra-bg-y', `${y * -3}px`);
+    section.style.setProperty('--ra-stage-x', `${x * 3}px`);
+    section.style.setProperty('--ra-stage-y', `${y * 2}px`);
+    section.style.setProperty('--ra-pedestal-x', `${x * -2}px`);
+    section.style.setProperty('--ra-pedestal-y', `${y}px`);
+    section.style.setProperty('--ra-shirt-x', `${x * 5}px`);
+    section.style.setProperty('--ra-shirt-y', `${y * 3}px`);
+    section.style.setProperty('--ra-copy-x', `${x * -2}px`);
+    section.style.setProperty('--ra-copy-y', `${y}px`);
   };
 
   const resetPointer = () => {
@@ -194,21 +196,22 @@ export default function RoyalArmoury() {
                 </span>
               </button>
 
-              <p className="ra-stage-mark" aria-hidden="true">ROYAL COLLECTION <span>·</span> 001</p>
             </div>
 
-            <div className="ra-view-controls" role="group" aria-label="Choose T-shirt view">
-              {['front', 'back'].map(side => (
-                <button
-                  key={side}
-                  type="button"
-                  aria-pressed={view === side}
-                  onClick={() => setView(side)}
-                >
-                  {side}
-                </button>
-              ))}
-              <span className="ra-view-hint">Select a view · Click the garment to enlarge</span>
+            <div className="ra-stage-meta">
+              <div className="ra-view-controls" role="group" aria-label="Choose T-shirt view">
+                {['front', 'back'].map(side => (
+                  <button
+                    key={side}
+                    type="button"
+                    aria-pressed={view === side}
+                    onClick={() => setView(side)}
+                  >
+                    {side}
+                  </button>
+                ))}
+                <span className="ra-view-hint">Select a view · Click the garment to enlarge</span>
+              </div>
             </div>
           </div>
 
