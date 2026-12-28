@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from 'react';
  * focusEvent links a tower to an event; tagRef is the label that floats above it.
  * Wheel / pinch / the zoom buttons zoom; inset keeps the scene clear of page UI.
  */
-export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, inset, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick }) {
+export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, inset, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick, onSwipe }) {
   const canvas = useRef(null), map = useRef(null), cbs = useRef({}), [ready, setReady] = useState(false);
-  cbs.current = { onReady, onFail, onPick, onHover, onEventHover, onEventPick };
+  cbs.current = { onReady, onFail, onPick, onHover, onEventHover, onEventPick, onSwipe };
 
   useEffect(() => {
     let gone = false, m;
@@ -22,6 +22,7 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
         x.onHover(id => cbs.current.onHover?.(id));
         x.onEventHover(i => cbs.current.onEventHover?.(i));
         x.onEventPick(i => cbs.current.onEventPick?.(i));
+        x.onSwipe(d => cbs.current.onSwipe?.(d));
         const spot = {};
         const tagSpot = {};
         x.onFrame((project, projectEvent) => {

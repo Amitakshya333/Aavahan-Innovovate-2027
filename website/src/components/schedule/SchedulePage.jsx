@@ -38,6 +38,7 @@ export default function SchedulePage() {
   const [hoverId, setHoverId] = useState(null);
   const [mobile, setMobile] = useState(() => window.innerWidth < 600);
   const [wide, setWide] = useState(() => window.innerWidth >= 1100);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 900);
   const decreeRef = useRef(null);
   const pinRefs = useRef({});
   const mapRef = useRef(null);
@@ -54,17 +55,17 @@ export default function SchedulePage() {
   const active = useMemo(() => SCHEDULE_DAYS.find(d => d.id === activeId) || null, [activeId]);
   // Screen space covered by page UI, so the 3D view centres in what is left.
   const inset = useMemo(() => !full ? null : active
-    ? { top: 130, right: wide ? 440 : 0, bottom: 70 }
-    : { top: wide ? 170 : mobile ? 120 : 150, right: 0, bottom: 100 }, [full, active, wide, mobile]);
+    ? (narrow ? { top: 40, right: 0, bottom: 80 } : { top: 110, right: wide ? 440 : 0, bottom: 150 })
+    : (narrow ? { top: 0, right: 0, bottom: 80 } : { top: wide ? 170 : 150, right: 0, bottom: 100 }), [full, active, wide, narrow]);
   const theme = active?.theme || 'default';
 
   useEffect(() => { document.title = 'Schedule | AAVAHAN × INNOVOVATE 2027'; }, []);
   useEffect(() => {
-    const phone = window.matchMedia('(max-width: 599px)'), desk = window.matchMedia('(min-width: 1100px)');
-    const onPhone = () => { setMobile(phone.matches); setWide(desk.matches); };
+    const phone = window.matchMedia('(max-width: 599px)'), desk = window.matchMedia('(min-width: 1100px)'), slim = window.matchMedia('(max-width: 899px)');
+    const onPhone = () => { setMobile(phone.matches); setWide(desk.matches); setNarrow(slim.matches); };
     onPhone();
-    phone.addEventListener('change', onPhone); desk.addEventListener('change', onPhone);
-    return () => { phone.removeEventListener('change', onPhone); desk.removeEventListener('change', onPhone); };
+    phone.addEventListener('change', onPhone); desk.addEventListener('change', onPhone); slim.addEventListener('change', onPhone);
+    return () => { phone.removeEventListener('change', onPhone); desk.removeEventListener('change', onPhone); slim.removeEventListener('change', onPhone); };
   }, []);
 
   // Opening cinematic — once per session, skippable.
@@ -115,6 +116,10 @@ export default function SchedulePage() {
   const prevDay = activeIndex > 0 ? SCHEDULE_DAYS[activeIndex - 1] : null;
   const nextDay = activeIndex >= 0 && activeIndex < SCHEDULE_DAYS.length - 1 ? SCHEDULE_DAYS[activeIndex + 1] : null;
   const stepDay = useCallback((d) => { if (d) openDay(d.id, false); }, [openDay]);
+  // Direction of travel between days drives the swipe animations (-1 back, 1 forward, 0 from the overview).
+  const [travel, setTravel] = useState({ idx: activeIndex, dir: 0 });
+  if (travel.idx !== activeIndex) setTravel({ idx: activeIndex, dir: travel.idx < 0 || activeIndex < 0 ? 0 : activeIndex > travel.idx ? 1 : -1 });
+  const dir = travel.dir;
   useEffect(() => { setFocusEv(null); }, [activeId]);
 
   const pickEvent = useCallback((i) => {
@@ -187,6 +192,7 @@ export default function SchedulePage() {
                       hoverId={hoverId}
                       focusEvent={focusEv}
                       inset={inset}
+                      onSwipe={(d) => stepDay(d > 0 ? nextDay : prevDay)}
                       built={introDone}
                       fastBuild={fastBuild}
                       phone={mobile}
@@ -291,10 +297,11 @@ export default function SchedulePage() {
                             <motion.span
                               key={active.id}
                               className="sch-map-pager-label"
-                              initial={reduce ? false : { opacity: 0, y: 8, filter: 'blur(4px)' }}
-                              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(4px)' }}
-                              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                              custom={dir}
+                              variants={swipeText}
+                              initial={reduce ? false : 'enter'}
+                              animate="center"
+                              exit={reduce ? { opacity: 0 } : 'exit'}
                               aria-live="polite"
                             >
                               <span className="sch-map-pager-day">{active.day} of {String(SCHEDULE_DAYS.length).padStart(2, '0')}</span>
@@ -348,9 +355,10 @@ export default function SchedulePage() {
             </section>
 
             <div className="sch-decree-slot" ref={decreeRef}>
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="wait" custom={dir}>
                 {active && (
                   <RoyalDecree
+                    dir={dir}
                     key={active.id}
                     day={active}
                     onClose={closeDay}
@@ -389,15 +397,29 @@ export default function SchedulePage() {
   );
 }
 
-function RoyalDecree({ day, onClose, reduce, focusEv, onFocusEv }) {
+// Swipe between days (along the direction of travel); grow in from the overview.
+const EASE = [0.22, 1, 0.36, 1];
+const swipeText = {
+  enter: (d) => ({ opacity: 0, x: d * 28, filter: 'blur(4px)' }),
+  center: { opacity: 1, x: 0, filter: 'blur(0px)', transition: { duration: 0.34, ease: EASE } },
+  exit: (d) => ({ opacity: 0, x: d * -28, filter: 'blur(4px)', transition: { duration: 0.2, ease: 'easeIn' } }),
+};
+const decreeMotion = {
+  enter: (d) => d ? { opacity: 0, x: d * 64, scale: 0.98 } : { opacity: 0, scale: 0.9, y: 18, clipPath: 'inset(0 0 100% 0 round 2px)' },
+  center: { opacity: 1, x: 0, y: 0, scale: 1, clipPath: 'inset(0 0 0% 0 round 2px)', transition: { duration: 0.6, ease: EASE } },
+  exit: (d) => d ? { opacity: 0, x: d * -64, scale: 0.98, transition: { duration: 0.22, ease: 'easeIn' } } : { opacity: 0, scale: 0.96, y: 10, transition: { duration: 0.25, ease: 'easeIn' } },
+};
+
+function RoyalDecree({ day, dir = 0, onClose, reduce, focusEv, onFocusEv }) {
   return (
     <motion.article
       className={`sch-decree theme-${day.theme}`}
-      style={{ '--tone': day.accent }}
-      initial={reduce ? false : { opacity: 0, x: 22, clipPath: 'inset(0 0 0 18%)' }}
-      animate={{ opacity: 1, x: 0, clipPath: 'inset(0 0 0 0%)' }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, x: 14 }}
-      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      style={{ '--tone': day.accent, transformOrigin: '50% 0%' }}
+      custom={dir}
+      variants={decreeMotion}
+      initial={reduce ? false : 'enter'}
+      animate="center"
+      exit={reduce ? { opacity: 0 } : 'exit'}
       aria-label={`${day.day}: ${day.kingdom} decree`}
     >
       <button className="sch-back" onClick={onClose}>
@@ -429,9 +451,10 @@ function RoyalDecree({ day, onClose, reduce, focusEv, onFocusEv }) {
               onMouseLeave={() => onFocusEv(null)}
               onFocus={() => onFocusEv(i)}
               onBlur={() => onFocusEv(null)}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, delay: reduce ? 0 : 0.04 * i + 0.1 }}
+              initial={reduce ? false : { opacity: 0, y: 12, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.45, ease: EASE, delay: reduce ? 0 : 0.06 * i + 0.18 }}
+              style={{ transformOrigin: '0% 50%' }}
             >
               <h3 className="sch-event-name">
                 {ev.slug ? <Link href={`/event/${ev.slug}`}>{ev.name}</Link> : ev.name}

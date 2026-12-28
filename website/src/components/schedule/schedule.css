@@ -792,7 +792,7 @@
 }
 .sch-page.is-full .sch-sel { background: rgba(11, 12, 14, 0.74); }
 .sch-page.is-full .sch-sel:hover { background: rgba(48, 35, 28, 0.82); }
-.sch-page.is-full.is-open .sch-selector { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
+.sch-page.is-full.is-open .sch-selector { opacity: 0; transform: translate(-50%, 18px) scale(0.94); pointer-events: none; }
 .sch-page.is-full .sch-map-hint { bottom: 104px; }
 .sch-page.is-full .sch-map-pager { bottom: 24px; }
 .sch-page.is-full .sch-footer { margin-top: 0; }
@@ -820,17 +820,35 @@
   .sch-page.is-full .sch-sel { flex: 0 0 auto; min-width: 150px; scroll-snap-align: start; }
   .sch-page.is-full .sch-map-hint { bottom: 92px; }
 }
+/* Narrow and portrait screens: the title sits above the table instead of over it. */
+@media (max-width: 899px) {
+  .sch-page.is-full .sch-map-wrap, .sch-page.is-full .sch-stage.is-open .sch-map-wrap { height: 72svh; min-height: 480px; }
+  .sch-page.is-full .sch-head { position: relative; top: auto; left: auto; right: auto; padding: 78px 16px 8px; }
+  .sch-page.is-full .sch-map::after { background: linear-gradient(0deg, rgba(11, 12, 14, 0.7), transparent 120px); }
+  .sch-page.is-full .sch-map-back { top: 14px; left: 12px; }
+  .sch-page.is-full .sch-gl {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+}
 @media (max-width: 599px) {
-  .sch-page.is-full .sch-map-wrap, .sch-page.is-full .sch-stage.is-open .sch-map-wrap { height: 72svh; min-height: 520px; }
-  .sch-page.is-full .sch-head { top: 68px; }
-  .sch-page.is-full .sch-map-back { top: 68px; left: 10px; }
+  .sch-page.is-full .sch-map-back { top: 14px; left: 10px; }
   .sch-page.is-full .sch-sel { min-width: 132px; min-height: 50px; }
   .sch-page.is-full .sch-map-hint { bottom: 80px; }
   .sch-page.is-full .sch-map-pager { bottom: 14px; }
 }
 
+/* Grow-in for the map controls when a stronghold opens. */
+@keyframes schGrow { from { opacity: 0; transform: translateY(10px) scale(0.86); } to { opacity: 1; transform: none; } }
+@keyframes schGrowX { from { opacity: 0; transform: translateX(-50%) translateY(12px) scale(0.86); } to { opacity: 1; transform: translateX(-50%); } }
+.sch-map-ui .sch-map-back { animation: schGrow .55s cubic-bezier(.22, 1, .36, 1) .15s both; transform-origin: 0 50%; }
+.sch-map-ui .sch-map-pager { animation: schGrowX .6s cubic-bezier(.22, 1, .36, 1) .3s both; transform-origin: 50% 100%; }
+@keyframes schGrowY { from { opacity: 0; transform: translateY(-50%) translateX(10px) scale(0.86); } to { opacity: 1; transform: translateY(-50%); } }
+.sch-zoom { animation: schGrowY .6s cubic-bezier(.22, 1, .36, 1) .4s both; }
+.sch-map.is-panning, .sch-map.is-panning * { cursor: grabbing !important; }
+
 @media (prefers-reduced-motion: reduce) {
-  .sch-smoke, .sch-map-candle, .sch-route-line.drawn { animation: none !important; }
+  .sch-smoke, .sch-map-candle, .sch-route-line.drawn, .sch-map-back, .sch-map-pager, .sch-zoom { animation: none !important; }
   .sch-route-line { stroke-dashoffset: 0; }
   .sch-stage, .sch-map-wrap, .sch-camera, .sch-pin-emblem, .sch-pin-sheen, .sch-focus-light, .sch-route-focus { transition: none !important; }
 }
