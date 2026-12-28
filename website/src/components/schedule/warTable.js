@@ -334,8 +334,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const zoom = { v: 1, to: 1 }, pan = { x: 0, z: 0, tx: 0, tz: 0 };
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
   function zoomAt(f, nx = 0, ny = 0) {
-    // Closest zoom keeps each texel of the painting within ~2.2 screen pixels (no blur).
-    const texel = (tableTex.image?.width || 1280) / W, dMin = (renderer.domElement.height / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * texel * 2.2);
+    // Closest zoom keeps each real pixel of the painting (1280 wide; the 2x file is an upscale)
+    // within ~1.6 device pixels, so it never shows blocks or blur.
+    const texel = 1280 / W, dMin = (renderer.domElement.height / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * texel * 1.6);
     const floor = Math.min(1, Math.max(ZOOM_IN, dMin / rig.dist));
     const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(floor, old * f));
     if (Math.abs(next - old) < 1e-4) return false;
