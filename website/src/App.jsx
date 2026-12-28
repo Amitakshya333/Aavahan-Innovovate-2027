@@ -11,17 +11,17 @@ import Events from './components/Events.jsx';
 import CinematicGallery from './components/gallery/CinematicGallery.jsx';
 import Pass from './components/Pass.jsx';
 import Finale from './components/Finale.jsx';
-import { Link } from 'wouter';
 import { useSite } from './lib/site.jsx';
 import { EventDialog, RegisterDialog } from './components/Dialogs.jsx';
 import { calm } from './lib/motion.js';
+import RoyalArmoury from './components/RoyalArmoury.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 const params = new URLSearchParams(location.search);
 const hasGL = (() => { if (params.get('webgl') === 'off') return false; try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
 
 export default function App() {
-  const { shirt, fest, demo } = useSite(); useEffect(() => { document.title = 'AAVAHAN × INNOVOVATE 2027 | Beyond the Wall of Ordinary'; return () => document.documentElement.classList.remove('locked'); }, []);
+  const { fest, demo } = useSite(); useEffect(() => { document.title = 'AAVAHAN × INNOVOVATE 2027 | Beyond the Wall of Ordinary'; return () => document.documentElement.classList.remove('locked'); }, []);
   const canvas = useRef(null), lenis = useRef(null), [stage, setStage] = useState(null), [failed, setFailed] = useState(!hasGL);
   const [filter, setFilter] = useState({ kingdom: 'all', q: '' }), [event, setEvent] = useState(null), [register, setRegister] = useState(false), full = !calm && !failed;
   // First visit: the astrolabe intro (stage/astrolabe.js) plays before the hero. Decided once, at mount.
@@ -61,7 +61,7 @@ export default function App() {
       {full ? <Journey stage={stage} ui={ui} intro={intro} /> : <StillHome ui={ui} />}
       <Events filter={filter} setFilter={setFilter} ui={ui} />
       <Pass />
-      <section className="shirt" id="tshirt"><div className="wrap"><h2>Fest T-shirt</h2><div className="stack"><p>{shirt.open ? 'Choose your size, pay by UPI QR and collect it on campus.' : 'The design, price and sizes will be announced. You will pay by UPI QR and collect it on campus.'}</p>{shirt.open && <Link className="btn" href="/tshirt">Order a T-shirt</Link>}</div></div></section>
+      <RoyalArmoury />
       <CinematicGallery reducedMotion={calm} />
       <Finale stage={full ? stage : null} full={full} ui={ui} />
     </main>

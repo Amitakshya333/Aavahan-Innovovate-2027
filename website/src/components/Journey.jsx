@@ -34,8 +34,8 @@ export function Journey({ stage, ui, intro = false }) {
       const lines = gsap.timeline({ paused: true }).fromTo('.line-1', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .06 }, .12).to('.line-1', { opacity: 0, y: -30, duration: .05 }, .33).fromTo('.line-2', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .06 }, .5).to('.line-2', { opacity: 0, y: -30, duration: .05 }, .7).to({}, { duration: .2 }, .8);
       ScrollTrigger.create({ trigger: root.current, start: 'top top', end: 'bottom bottom', onUpdate: s => run(s.progress), onRefresh: s => run(s.progress) });
       ScrollTrigger.create({ trigger: root.current, start: 'top top', end: 'bottom top', onLeave: () => { stage.state.on = false; }, onEnterBack: () => { stage.state.scene = 'film'; stage.state.on = true; } });
-      function run(p) { const a = clamp(p / SPLIT), b = clamp((p - SPLIT) / (1 - SPLIT)), land = p > SPLIT; if (p < 1) stage.state.scene = 'film'; stage.state.g = a; stage.state.l = b;
-        hero.progress(a); lines.progress(b); const r = b > .74; setReady(r); if (!r) { setSide(null); setTower(null); } root.current.classList.toggle('at-land', land); root.current.style.setProperty('--bridge-reveal', b); }
+      function run(p) { const element = root.current; if (!element) return; const a = clamp(p / SPLIT), b = clamp((p - SPLIT) / (1 - SPLIT)), land = p > SPLIT; if (p < 1) stage.state.scene = 'film'; stage.state.g = a; stage.state.l = b;
+        hero.progress(a); lines.progress(b); const r = b > .74; setReady(r); if (!r) { setSide(null); setTower(null); } element.classList.toggle('at-land', land); element.style.setProperty('--bridge-reveal', b); }
     }, root); return () => ctx.revert(); }, [stage]);
   // The title rises in once the stage is up and any first-visit intro has finished.
   useEffect(() => { if (!stage || intro) return; const ctx = gsap.context(() => gsap.from('.hero-top h1 img, .hero-top .tagline', { opacity: 0, y: 26, filter: 'blur(10px)', duration: 1.5, stagger: .22, ease: 'power3.out', delay: .5 }), root); return () => ctx.revert(); }, [stage, intro]);
