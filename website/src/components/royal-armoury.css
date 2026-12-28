@@ -573,6 +573,10 @@
     padding: 72px 0 40px;
   }
 
+  .ra-backdrop::before {
+    background-image: none;
+  }
+
   .ra-heading {
     gap: 10px;
     margin-bottom: 19px;
@@ -594,24 +598,38 @@
   }
 
   .ra-stage {
-    min-height: 360px;
-    max-height: 440px;
-    aspect-ratio: .94;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: 941 / 1672;
+    background: url('/merch/screen-mobile.webp') center / cover no-repeat;
+  }
+
+  .ra-stage::after {
+    position: absolute;
+    z-index: 1;
+    inset: 86% 0 0;
+    background: linear-gradient(180deg, transparent, var(--obsidian));
+    content: '';
+    pointer-events: none;
   }
 
   .ra-pedestal {
-    width: 82%;
+    display: none;
   }
 
   .ra-product-trigger {
-    inset: 3% 9% 9%;
-    width: 82%;
-    height: 88%;
+    inset: auto;
+    left: 8%;
+    bottom: 8%;
+    width: 84%;
+    height: auto;
+    aspect-ratio: 1755 / 2194;
+    margin: 0;
   }
 
   .ra-product-shadow {
-    bottom: 30%;
-    width: 34%;
+    bottom: 31%;
+    width: 38%;
   }
 
   .ra-stage-meta {
