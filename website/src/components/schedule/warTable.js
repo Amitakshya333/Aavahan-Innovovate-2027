@@ -142,21 +142,6 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const TABLE = phone ? 0.8 : 1.05;
   const tableMat = new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false });
   tableMat.color.setScalar(TABLE);
-  // Fine paint-and-wood grain tiled over the painting: invisible from afar (mipmaps average it),
-  // it adds real high-frequency detail when zoomed in so the table never looks smeared.
-  const texGrain = canvasTexture(512, (g, s) => {
-    g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2600; i++) { const y = rnd() * s, l = 20 + rnd() * 120, v = 110 + rnd() * 40 | 0; g.strokeStyle = `rgba(${v},${v},${v},0.35)`; g.lineWidth = 0.6 + rnd(); g.beginPath(); g.moveTo(rnd() * s, y); g.lineTo(rnd() * s + l, y + (rnd() - 0.5) * 3); g.stroke(); }
-    for (let i = 0; i < 50000; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${0.05 + rnd() * 0.08})`; g.fillRect(rnd() * s, rnd() * s, 1, 1); }
-  }, false);
-  texGrain.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tableMat.onBeforeCompile = sh => {
-    sh.uniforms.tGrain = { value: texGrain };
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrain;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb *= 0.86 + 0.28 * texture2D(tGrain, vMapUv * vec2(48.0, 27.0)).r;\n#endif');
-  };
-  tableMat.customProgramCacheKey = () => 'table-grain';
   const table = new THREE.Mesh(new THREE.PlaneGeometry(W, H), tableMat);
   table.rotation.x = -Math.PI / 2; scene.add(table);
   const litMat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -482,7 +467,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   };
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    const dpr = phone ? Math.min(devicePixelRatio, 1.5) : Math.min(2, Math.max(devicePixelRatio, 1.5)); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    // Native pixel ratio: a non-integer CSS downscale of a supersampled canvas makes fine lines crunchy; MSAA does the smoothing.
+    const dpr = Math.min(devicePixelRatio || 1, phone ? 1.5 : 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     if (composer) { composer.setPixelRatio(dpr); composer.setSize(w, h); }
     const a = w / h, changed = Math.abs(a - aspect) > 0.02; aspect = a; camera.aspect = a; camera.updateProjectionMatrix();
     if (changed && !rigTween?.isActive()) Object.assign(rig, activeId ? focusOn(activeId) : overview());
@@ -554,7 +540,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));
-      [tableTex, litTex, env, texStone, texRoof, texDot, texGrain].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
+      [tableTex, litTex, env, texStone, texRoof, texDot].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
     },
   };
 }
