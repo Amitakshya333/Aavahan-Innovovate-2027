@@ -319,10 +319,29 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       rig.dist += lift * arc; rig.tilt -= lift * Math.min(0.25, arc * 0.05);
     } });
   };
+  // User zoom (wheel, pinch, buttons) on top of the rig: a distance factor plus a pan that
+  // keeps the point under the cursor in place. Both ease toward their targets each frame.
+  const ZOOM_IN = 0.42, ZOOM_OUT = 1.22;
+  const zoom = { v: 1, to: 1 }, pan = { x: 0, z: 0, tx: 0, tz: 0 };
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
+  function zoomAt(f, nx = 0, ny = 0) {
+    const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(ZOOM_IN, old * f));
+    if (Math.abs(next - old) < 1e-4) return false;
+    plane.constant = -rig.ty; ndc.set(nx, ny); ray.setFromCamera(ndc, camera);
+    if (ray.ray.intersectPlane(plane, hitP)) {
+      const k = 1 - next / old, cx = rig.tx + pan.tx, cz = rig.tz + pan.tz;
+      pan.tx += (hitP.x - cx) * k; pan.tz += (hitP.z - cz) * k;
+      if (next >= 0.999) { pan.tx *= 0.5; pan.tz *= 0.5; }
+      pan.tx = Math.max(-W / 2 - rig.tx, Math.min(W / 2 - rig.tx, pan.tx)); pan.tz = Math.max(-H / 2 - rig.tz, Math.min(H / 2 - rig.tz, pan.tz));
+    }
+    zoom.to = next; return true;
+  }
+  const resetZoom = () => { zoom.to = 1; pan.tx = pan.tz = 0; };
   const placeCamera = () => {
     const ov = !activeId, px = parallax.cx * (ov ? 0.35 : 0.12), py = parallax.cy * (ov ? 0.2 : 0.08), sy = Math.cos(rig.tilt), sh = Math.sin(rig.tilt);
-    camera.position.set(rig.tx + Math.sin(rig.yaw) * sh * rig.dist + px, rig.ty + sy * rig.dist, rig.tz + Math.cos(rig.yaw) * sh * rig.dist + py);
-    camera.lookAt(rig.tx + px * 0.4, rig.ty, rig.tz + py * 0.4);
+    const d = rig.dist * zoom.v, tx = rig.tx + pan.x, tz = rig.tz + pan.z;
+    camera.position.set(tx + Math.sin(rig.yaw) * sh * d + px, rig.ty + sy * d, tz + Math.cos(rig.yaw) * sh * d + py);
+    camera.lookAt(tx + px * 0.4, rig.ty, tz + py * 0.4);
   };
 
   // Rising: each part pushes up through the map with a small settle and dust; then lights
@@ -359,7 +378,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   function setActive(id) {
     if (id === activeId) return;
     const prev = activeId && clusters.get(activeId); activeId = id && clusters.has(id) ? id : null;
-    setFocusEvent(null);
+    setFocusEvent(null); resetZoom();
     if (prev) lower(prev);
     gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
     gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
@@ -396,6 +415,26 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   if (!phone) { canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', leave); }
   canvas.addEventListener('click', click);
 
+  // Wheel zooms toward the cursor; at either limit the wheel scrolls the page as usual.
+  const wheel = e => {
+    const r = canvas.getBoundingClientRect(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+    if (zoomAt(Math.exp(Math.max(-120, Math.min(120, dy)) * 0.0022), ((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)) e.preventDefault();
+  };
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  // Two-finger pinch on touch screens.
+  const touches = new Map(); let pinchDist = 0;
+  const pinchSpan = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const tDown = e => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 2) pinchDist = pinchSpan(); };
+  const tMove = e => {
+    if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size !== 2 || !pinchDist) return;
+    const d = pinchSpan(), [a, b] = [...touches.values()], r = canvas.getBoundingClientRect();
+    zoomAt(pinchDist / d, (((a.x + b.x) / 2 - r.left) / r.width) * 2 - 1, -(((a.y + b.y) / 2 - r.top) / r.height) * 2 + 1); pinchDist = d;
+  };
+  const tUp = e => { touches.delete(e.pointerId); if (touches.size < 2) pinchDist = 0; };
+  canvas.addEventListener('pointerdown', tDown); canvas.addEventListener('pointermove', tMove);
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEventListener(ev, tUp);
+
   const clock = new THREE.Clock(); let frameCb = () => {}, lastCam = '', visible = true, dirtySize = true;
   const v = new THREE.Vector3(), w3 = new THREE.Vector3();
   const project = (id, out = {}) => { const k = clusters.get(id); v.set(k.c.x, 0.06, k.c.z + (0.3 * P + 0.32) * k.anchor.v).project(camera); out.x = (v.x + 1) * 50; out.y = (1 - v.y) * 50; return out; };
@@ -418,6 +457,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   function loop() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
+    const ze = Math.min(1, dt * 7); zoom.v += (zoom.to - zoom.v) * ze; pan.x += (pan.tx - pan.x) * ze; pan.z += (pan.tz - pan.z) * ze;
 
     let shake = 0;
     for (const k of clusters.values()) {
@@ -465,13 +505,15 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   io.observe(canvas); document.addEventListener('visibilitychange', run); run();
 
   return {
-    build, setActive, setHover, setFocusEvent, project, projectEvent,
+    build, setActive, setHover, setFocusEvent, project, projectEvent, resetZoom,
+    zoomBy(f) { zoomAt(f); },
     onFrame(cb) { frameCb = cb; lastCam = ''; },
     onPick(cb) { onPick = cb; }, onHover(cb) { onHover = cb; },
     onEventHover(cb) { onEventHover = cb; }, onEventPick(cb) { onEventPick = cb; },
     dispose() {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
-      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click);
+      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
       rigTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
