@@ -163,7 +163,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   if (litTex) { const lit = new THREE.Mesh(table.geometry, litMat); lit.rotation.x = -Math.PI / 2; lit.position.y = 0.002; scene.add(lit); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShadowMaterial({ opacity: 0.55 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.004; shadow.receiveShadow = true; scene.add(shadow);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: 0x0d0a08 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: BG, fog: true }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -3; scene.add(floor);
 
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x1a120c, 0.35));
@@ -329,7 +329,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
   const rig = { tx: 0, ty: 0, tz: 0.3, tilt: 0.5, dist: 17, yaw: 0 }, parallax = { x: 0, y: 0, cx: 0, cy: 0 };
   let aspect = 16 / 9, activeId = null, hoverId = null, focusEv = null, rigTween;
-  const fit = () => Math.max(1, 1.5 / aspect);
+  // A palace is taller than wide, so a portrait screen frames it without backing off for width.
+  const fit = () => aspect < 1 ? 1.25 : Math.max(1, 1.5 / aspect);
   const overview = () => ({ tx: 0, ty: 0, tz: 0.25, tilt: 0.56, dist: 12.4 * Math.max(1, 1.78 / aspect), yaw: 0 });
   const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.98, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
   Object.assign(rig, overview(), { dist: overview().dist * 1.18, tilt: 0.3 });

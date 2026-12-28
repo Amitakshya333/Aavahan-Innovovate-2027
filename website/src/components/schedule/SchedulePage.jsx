@@ -37,6 +37,7 @@ export default function SchedulePage() {
   const [activeId, setActiveId] = useState(dayFromUrl);
   const [hoverId, setHoverId] = useState(null);
   const [mobile, setMobile] = useState(() => window.innerWidth < 600);
+  const [wide, setWide] = useState(() => window.innerWidth >= 1100);
   const decreeRef = useRef(null);
   const pinRefs = useRef({});
   const mapRef = useRef(null);
@@ -47,17 +48,23 @@ export default function SchedulePage() {
   const [fastBuild] = useState(introDone);
   const table3d = gl !== 'off' && !reduce;
   const is3d = table3d && gl === 'on';
+  // Full-screen table whenever the 3D map is in use; the flat fallback keeps the framed box.
+  const full = table3d && view === 'map';
 
   const active = useMemo(() => SCHEDULE_DAYS.find(d => d.id === activeId) || null, [activeId]);
+  // Screen space covered by page UI, so the 3D view centres in what is left.
+  const inset = useMemo(() => !full ? null : active
+    ? { top: 130, right: wide ? 440 : 0, bottom: 70 }
+    : { top: wide ? 170 : mobile ? 120 : 150, right: 0, bottom: 100 }, [full, active, wide, mobile]);
   const theme = active?.theme || 'default';
 
   useEffect(() => { document.title = 'Schedule | AAVAHAN × INNOVOVATE 2027'; }, []);
   useEffect(() => {
-    const phone = window.matchMedia('(max-width: 599px)');
-    const onPhone = () => setMobile(phone.matches);
+    const phone = window.matchMedia('(max-width: 599px)'), desk = window.matchMedia('(min-width: 1100px)');
+    const onPhone = () => { setMobile(phone.matches); setWide(desk.matches); };
     onPhone();
-    phone.addEventListener('change', onPhone);
-    return () => phone.removeEventListener('change', onPhone);
+    phone.addEventListener('change', onPhone); desk.addEventListener('change', onPhone);
+    return () => { phone.removeEventListener('change', onPhone); desk.removeEventListener('change', onPhone); };
   }, []);
 
   // Opening cinematic — once per session, skippable.
@@ -142,7 +149,7 @@ export default function SchedulePage() {
 
   return (
     <motion.div
-      className={`sch-page theme-${theme} ${active ? 'is-open' : ''}`}
+      className={`sch-page theme-${theme} ${active ? 'is-open' : ''} ${full ? 'is-full' : ''}`}
       initial={reduce ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
@@ -179,6 +186,7 @@ export default function SchedulePage() {
                       activeId={activeId}
                       hoverId={hoverId}
                       focusEvent={focusEv}
+                      inset={inset}
                       built={introDone}
                       fastBuild={fastBuild}
                       phone={mobile}
