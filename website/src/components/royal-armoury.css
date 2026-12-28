@@ -189,7 +189,7 @@
 .ra-pedestal {
   position: absolute;
   z-index: 2;
-  bottom: -3%;
+  bottom: -6%;
   left: 50%;
   width: min(66%, 500px);
   height: auto;
@@ -627,7 +627,6 @@
   }
 
   .ra-pedestal {
-    bottom: -3%;
     width: 82%;
   }
 
