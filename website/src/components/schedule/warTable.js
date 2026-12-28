@@ -196,6 +196,20 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
   const [tableTex, litTex] = await Promise.all([load(hd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
+  // Average map colour in a ring around a pin (map %), so a palace's base can take on its land's tone.
+  const groundAt = (() => {
+    const img = tableTex.image, cv = document.createElement('canvas'); cv.width = 256; cv.height = 144;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 256, 144);
+    const px = g.getImageData(0, 0, 256, 144).data;
+    return (x, y) => {
+      let r = 0, gg = 0, b = 0, n = 0; const cx = x / 100 * 256, cy = y / 100 * 144;
+      for (let a = 0; a < 24; a++) for (const rad of [5, 8, 11]) {
+        const ix = Math.round(cx + Math.cos(a / 24 * 6.283) * rad), iy = Math.round(cy + Math.sin(a / 24 * 6.283) * rad * 0.8);
+        if (ix < 0 || iy < 0 || ix >= 256 || iy >= 144) continue; const i = (iy * 256 + ix) * 4; r += px[i]; gg += px[i + 1]; b += px[i + 2]; n++;
+      }
+      return new THREE.Color().setRGB(r / n / 255, gg / n / 255, b / n / 255, THREE.SRGBColorSpace);
+    };
+  })();
   const palaceTex = Object.fromEntries(await Promise.all(Object.entries(assets.palaces || {}).map(([t, url]) => load(hd(url)).catch(() => load(url)).catch(() => null).then(x => [t, x]))));
 
   // Post (desktop): 4x MSAA target and a light bloom so lit windows and candles glow.
@@ -403,7 +417,22 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     pg.traverse(o => { if (o.isMesh) { o.material = hidden; o.castShadow = o.receiveShadow = false; } });
     const PH = 1.3, img = art.image, aspect = img.width / img.height;
     const painted = riser(0, 0, PH, PH, 0);
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: art, transparent: true, alphaTest: 0.02, depthWrite: false }));
+    // The base takes on the colour of the land under it and dissolves into the map with a ragged
+    // edge; the whole painting is toned down a touch to the map's exposure.
+    const artMat = new THREE.SpriteMaterial({ map: art, transparent: true, alphaTest: 0.02, depthWrite: false });
+    artMat.color.setScalar(0.9);
+    const soil = groundAt(d.pin.x, d.pin.y);
+    artMat.onBeforeCompile = sh => {
+      sh.uniforms.soil = { value: soil };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 soil;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  { float y = vMapUv.y, rag = 0.035 * fract(sin(vMapUv.x * 91.7) * 437.58) + 0.02 * sin(vMapUv.x * 23.0);
+    diffuseColor.rgb = mix(soil * 1.05, diffuseColor.rgb, 0.45 + 0.55 * smoothstep(0.02, 0.3, y));
+    diffuseColor.a *= smoothstep(0.0, 0.16, y - rag); }`);
+    };
+    artMat.customProgramCacheKey = () => 'palace-art';
+    const sprite = new THREE.Sprite(artMat);
     risers.unshift(risers.pop());
     sprite.center.set(0.5, 0.035); sprite.scale.set(PH * aspect, PH, 1); sprite.renderOrder = 3; painted.add(sprite);
     // Soft contact shadow where the painting meets the map.
