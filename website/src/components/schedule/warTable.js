@@ -9,8 +9,8 @@ import gsap from 'gsap';
 
 /**
  * Candlelit war table for the schedule page. The painted table lies flat in 3D with only
- * the house pins on it; choosing a day raises that day's stone palace through the map
- * (tower heights follow event length) and lights its signal fire. Pins stay HTML buttons:
+ * the house pins on it; choosing a day raises that day's stone palace through the map.
+ * Each tower is one event (height = length) and lights up when that event is focused. Pins stay HTML buttons:
  * `project()` tells the page where each one sits on screen.
  */
 
@@ -96,22 +96,6 @@ function triplanar(mat, tex, scale) {
   return mat;
 }
 
-const FLAME_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const FLAME_FRAG = `
-  uniform float uTime, uPower, uSeed; varying vec2 vUv;
-  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
-  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * n(p); p *= 2.03; a *= 0.5; } return v; }
-  void main(){
-    float y = vUv.y, x = (vUv.x - 0.5) * 2.0, t = uTime + uSeed;
-    float d = fbm(vec2(x * 1.6 + uSeed, y * 2.6 - t * 2.4));
-    x += (d - 0.5) * 0.7 * y;
-    float w = (1.0 - y) * 0.85 * (0.55 + 0.45 * d) + 0.02;
-    float body = (1.0 - smoothstep(w * 0.25, w, abs(x))) * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.45, 1.0, y + d * 0.3));
-    float core = (1.0 - smoothstep(0.0, w * 0.55, abs(x))) * (1.0 - smoothstep(0.0, 0.5, y));
-    vec3 col = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.72, 0.3), core) * (body * 1.8 + core * 2.6);
-    gl_FragColor = vec4(col * uPower, clamp(body + core, 0.0, 1.0) * uPower);
-  }`;
 
 export async function createWarTable(canvas, { days, route, assets, phone }) {
   const rnd = seeded(2027);
@@ -134,7 +118,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const [tableTex, litTex] = await Promise.all([load(assets.table), load(assets.illuminated).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot(), texSmoke = smokeTexture(rnd);
 
-  // Post: bloom only on desktop; it makes windows, candles and fire glow.
+  // Post: bloom only on desktop; it makes windows and candles glow.
   let composer = null, bloom = null;
   if (!phone) {
     composer = new EffectComposer(renderer);
@@ -205,28 +189,34 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   scene.add(motes);
 
   // Low mist rolling over the map, same smoke as the chamber behind it.
+  // Flat layers (not sprites), so they never slice through the table or a palace.
+  const mistGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const mist = Array.from({ length: phone ? 3 : 7 }, () => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texSmoke, color: 0xa89480, transparent: true, depthWrite: false, opacity: 0.1 + rnd() * 0.08 }));
-    s.position.set((rnd() - 0.5) * W, 0.35 + rnd() * 0.4, (rnd() - 0.5) * H * 0.8); s.scale.setScalar(4 + rnd() * 4); s.material.rotation = rnd() * 6;
+    const s = new THREE.Mesh(mistGeo, new THREE.MeshBasicMaterial({ map: texSmoke, color: 0xa89480, transparent: true, depthWrite: false, depthTest: false, opacity: 0.12 + rnd() * 0.1 }));
+    s.renderOrder = 5; s.position.set((rnd() - 0.5) * W, 0.3 + rnd() * 0.3, (rnd() - 0.5) * H * 0.8); s.scale.setScalar(4 + rnd() * 4); s.rotation.y = rnd() * 6;
     s.userData.v = (rnd() - 0.5) * 0.18 || 0.06; scene.add(s); return s;
   });
 
   // ---- Palaces ----
+  const P = 2, ACCENT = 0xffc26a;
   const lampDark = new THREE.MeshStandardMaterial({ color: 0x0b0806, roughness: 0.9 });
   const flagGeo = new THREE.PlaneGeometry(0.1, 0.06, 4, 1).translate(0.05, 0, 0);
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 0.6, metalness: 0.4 });
-  const flameGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const cyl = (rt, rb, h, x, y, z, seg = 14) => new THREE.CylinderGeometry(rt, rb, h, seg).translate(x, y, z);
 
   function buildPalace(d) {
-    const st = STYLES[d.theme] || STYLES.gold, P = 1.3, pg = new THREE.Group(); pg.scale.setScalar(P);
-    const stone = triplanar(new THREE.MeshStandardMaterial({ color: st.stone, roughness: 0.9, metalness: 0 }), texStone, 7);
-    const roofMat = triplanar(new THREE.MeshStandardMaterial({ color: st.roof, roughness: st.metal ? 0.4 : 0.75, metalness: st.metal ? 0.75 : 0.05 }), texRoof, 9);
-    const lamp = new THREE.MeshStandardMaterial({ color: 0x140c06, emissive: st.lamp, emissiveIntensity: 1.1 });
-    const risers = [], flags = [];
-    const add = (parts, mat, parent) => { if (!parts.length) return; const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = m.receiveShadow = true; parent.add(m); };
-    const riser = (x, z, h) => { const r = new THREE.Group(); r.position.set(x, -h, z); r.userData = { grow: 0, h, y0: 0 }; pg.add(r); risers.push(r); return r; };
+    const st = STYLES[d.theme] || STYLES.gold, pg = new THREE.Group(); pg.scale.setScalar(P);
+    const stone = triplanar(new THREE.MeshStandardMaterial({ color: st.stone, roughness: 0.9, metalness: 0 }), texStone, 7 / P * 1.3);
+    const roofMat = triplanar(new THREE.MeshStandardMaterial({ color: st.roof, roughness: st.metal ? 0.4 : 0.75, metalness: st.metal ? 0.75 : 0.05 }), texRoof, 9 / P * 1.3);
+    const risers = [], flags = [], events = [];
+    const add = (parts, mat, parent) => { if (!parts.length) return; const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+    // Each riser owns its window material, so lights can come on piece by piece.
+    const riser = (x, z, h, top, rad, ev) => {
+      const r = new THREE.Group(); r.position.set(x, -h, z);
+      r.userData = { grow: 0, h, y0: 0, on: 0, hl: 0, top, rad, ev, lamp: new THREE.MeshStandardMaterial({ color: 0x140c06, emissive: st.lamp, emissiveIntensity: 0 }) };
+      pg.add(r); risers.push(r); if (ev !== undefined) events.push(r); return r;
+    };
     const ring = (r, y, n, m) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return new THREE.BoxGeometry(m, m * 1.2, m * 0.8).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * r, y + m * 0.6, Math.sin(a) * r); });
     const rect = (w, dp, y, m) => { const out = [], nx = Math.max(2, Math.round(w / (m * 2.2))), nz = Math.max(2, Math.round(dp / (m * 2.2))); for (let i = 0; i <= nx; i++) { const x = -w / 2 + i * w / nx; out.push(box(m, m * 1.2, m, x, y + m * 0.6, -dp / 2), box(m, m * 1.2, m, x, y + m * 0.6, dp / 2)); } for (let j = 1; j < nz; j++) { const z = -dp / 2 + j * dp / nz; out.push(box(m, m * 1.2, m, -w / 2, y + m * 0.6, z), box(m, m * 1.2, m, w / 2, y + m * 0.6, z)); } return out; };
     const roofH = r => ({ spire: r * 5.2, spike: r * 3.2, dome: r * 2.2 }[st.roof2] || r * 2.8);
@@ -236,27 +226,29 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       if (st.roof2 === 'spike') return [cyl(0, r * 1.05, r * 3.2, 0, y + r * 1.6, 0, 6)];
       return [cyl(0, r * 1.1, r * 2.8, 0, y + r * 1.4, 0, 14)];
     };
-    const slits = (r, h, n, litChance) => {
-      const lit = [], dark = [];
-      for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, y = h * (0.3 + rnd() * 0.55); const g = box(0.012, 0.03, 0.012, 0, y, r * 1.0).rotateY(a); (rnd() < litChance ? lit : dark).push(g); }
-      return { lit, dark };
+    const slits = (r, h, n) => { const lit = [], dark = []; for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, y = h * (0.3 + rnd() * 0.55); (rnd() < 0.65 ? lit : dark).push(box(0.012, 0.03, 0.012, 0, y, r).rotateY(a)); } return { lit, dark }; };
+    const hoist = (t, top) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.12, 4).translate(0, 0.06, 0), poleMat); pole.position.y = top; t.add(pole);
+      const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: d.accent, side: THREE.DoubleSide, roughness: 0.85 }));
+      flag.userData = { low: top + 0.02, high: top + 0.09, up: 0 }; flag.position.y = flag.userData.low; flag.scale.set(0.001, 1, 1); t.add(flag); flags.push(flag);
     };
     // Round tower: battered base, string course, corbelled parapet, merlons, themed roof.
-    const tower = (x, z, h, r, withRoof = true) => {
-      const total = h + (withRoof ? roofH(r * 1.1) : 0.04), t = riser(x, z, total);
+    const tower = (x, z, h, r, ev) => {
+      const top = h + roofH(r * 1.1), t = riser(x, z, top, top, r * 1.3, ev);
       add([cyl(r * 1.1, r * 1.32, h * 0.14, 0, h * 0.07, 0), cyl(r, r * 1.06, h, 0, h / 2, 0), cyl(r * 1.05, r * 1.05, 0.007, 0, h * 0.5, 0), cyl(r * 1.2, r * 1.01, 0.03, 0, h - 0.012, 0), cyl(r * 1.2, r * 1.2, 0.012, 0, h + 0.006, 0), ...ring(r * 1.13, h + 0.012, 10, r * 0.3)], stone, t);
-      if (withRoof) add(roof(r * 1.1, h + 0.012), roofMat, t);
-      const s = slits(r, h, 6, 0.6); add(s.lit, lamp, t); add(s.dark, lampDark, t);
-      return { t, top: h + (withRoof ? roofH(r * 1.1) : 0.03) };
+      add(roof(r * 1.1, h + 0.012), roofMat, t);
+      const s = slits(r, h, 7); add(s.lit, t.userData.lamp, t); add(s.dark, lampDark, t);
+      return { t, top };
     };
 
-    const evH = d.restDay ? [] : d.events.map(e => hours(e.time)).sort((a, b) => b - a);
-    const keepH = d.restDay ? 0.4 : Math.min(1.15, 0.48 + 0.08 * evH[0]);
-    const cornerH = [0, 1, 2, 3].map(i => d.restDay ? 0.24 + (i % 2) * 0.05 : evH[i + 1] === undefined ? 0.24 : Math.min(0.75, 0.3 + 0.06 * evH[i + 1]));
+    // Towers stand for events: longest event = keep, the rest = corner towers.
+    const order = d.restDay ? [] : d.events.map((e, i) => ({ i, h: hours(e.time) })).sort((a, b) => b.h - a.h);
+    const keepH = d.restDay ? 0.4 : Math.min(1.15, 0.48 + 0.08 * order[0].h);
+    const corners = [0, 1, 2, 3].map(i => ({ ev: order[i + 1]?.i, h: d.restDay ? 0.24 + (i % 2) * 0.05 : order[i + 1] ? Math.min(0.75, 0.3 + 0.06 * order[i + 1].h) : 0.24 }));
     const S = 0.3, WH = 0.12, WT = 0.05, cr = st.slender ? 0.05 : 0.062;
 
     // Curtain wall, outer merlons, gatehouse with two drum towers and a dark arch.
-    const walls = riser(0, 0, WH + 0.2), wall = [];
+    const walls = riser(0, 0, WH + 0.2, WH + 0.1, 0), wall = [];
     for (const [x, z, ry] of [[0, -S, 0], [0, S, 0], [-S, 0, Math.PI / 2], [S, 0, Math.PI / 2]]) {
       wall.push(box(S * 2, WH, WT, 0, WH / 2, 0).rotateY(ry).translate(x, 0, z), box(S * 2, 0.02, WT * 1.15, 0, 0.01, 0).rotateY(ry).translate(x, 0, z));
       for (let i = -6; i <= 6; i++) wall.push(box(0.022, 0.026, 0.014, i * S / 6.5, WH + 0.013, WT / 2 - 0.007).rotateY(ry + (z > 0 || x > 0 ? 0 : Math.PI)).translate(x, 0, z));
@@ -265,90 +257,99 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     wall.push(box(0.1, WH + 0.04, WT * 1.4, 0, (WH + 0.04) / 2, S), ...rect(0.1, WT * 1.4, WH + 0.04, 0.016).map(g => g.translate(0, 0, S)));
     add(wall, stone, walls);
     add([box(0.05, 0.075, 0.02, 0, 0.0375, S + 0.03), cyl(0.025, 0.025, 0.02, 0, 0.075, S + 0.03, 10).rotateX(Math.PI / 2)], lampDark, walls);
+    add([box(0.03, 0.05, 0.004, 0, 0.03, S + 0.041)], walls.userData.lamp, walls);
     for (const sx of [-1, 1]) add(roof(0.05, WH + 0.08).map(g => g.translate(sx * 0.07, 0, S + 0.01)), roofMat, walls);
 
-    // Great hall with a gabled roof and a lit window row.
+    // Great hall with a gabled roof and a row of tall windows.
     const hallW = d.restDay ? 0.3 : 0.28, hallD = 0.17, hallH = d.restDay ? 0.16 : 0.2, hz = 0.06;
-    const hall = riser(0, hz, hallH + hallD * 0.4);
+    const hall = riser(0, hz, hallH + hallD * 0.4, hallH + hallD * 0.4, 0.15);
     add([box(hallW, hallH, hallD, 0, hallH / 2, 0), box(hallW + 0.02, 0.015, hallD + 0.02, 0, 0.0075, 0)], stone, hall);
     add([box(hallW + 0.02, hallD * 0.72, hallD * 0.72, 0, hallH, 0).rotateX(Math.PI / 4)], roofMat, hall);
-    add([-0.09, -0.045, 0, 0.045, 0.09].map(x => box(0.018, 0.055, 0.01, x, hallH * 0.55, hallD / 2 + 0.002)), lamp, hall);
-    if (d.restDay) add([0, 1].map(i => roof(0.06, hallH + 0.03)[i]).filter(Boolean).map(g => g.translate(0, 0, 0)), roofMat, hall);
+    add([-0.09, -0.045, 0, 0.045, 0.09].map(x => box(0.018, 0.055, 0.01, x, hallH * 0.55, hallD / 2 + 0.002)), hall.userData.lamp, hall);
 
-    // Keep tower: square, battered, crenellated platform that carries the signal fire.
-    const kz = -0.13, kw = 0.13, keep = riser(0, kz, keepH + 0.06);
+    // Keep: square, battered, crenellated, with a banner on its roof.
+    const kz = -0.13, kw = 0.13, kTop = keepH + roofH(0.07), keep = riser(0, kz, kTop + 0.05, kTop, 0.12, order[0]?.i);
     add([box(kw * 1.25, keepH * 0.12, kw * 1.25, 0, keepH * 0.06, 0), box(kw, keepH, kw, 0, keepH / 2, 0), box(kw * 1.18, 0.03, kw * 1.18, 0, keepH - 0.005, 0), ...rect(kw * 1.12, kw * 1.12, keepH + 0.01, 0.02),
       ...[-1, 1].flatMap(sx => [-1, 1].map(sz => box(0.018, keepH * 0.9, 0.018, sx * kw * 0.5, keepH * 0.45, sz * kw * 0.5)))], stone, keep);
+    add(roof(0.07, keepH + 0.02), roofMat, keep);
     const ks = { lit: [], dark: [] };
-    for (let l = 0; l < 4; l++) for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) (rnd() < 0.55 ? ks.lit : ks.dark).push(box(0.016, 0.034, 0.01, 0, keepH * (0.3 + l * 0.15), kw / 2 + 0.002).rotateY(a));
-    add(ks.lit, lamp, keep); add(ks.dark, lampDark, keep);
-    add([cyl(0.03, 0.022, 0.025, 0, keepH + 0.0125, 0, 10)], poleMat, keep);
-    const fire = new THREE.Mesh(flameGeo, new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uPower: { value: 0 }, uSeed: { value: rnd() * 10 } }, vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-    fire.scale.set(0.11, 0.2, 1); fire.position.y = keepH + 0.02; fire.visible = false; keep.add(fire);
+    for (let l = 0; l < 4; l++) for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) (rnd() < 0.6 ? ks.lit : ks.dark).push(box(0.016, 0.034, 0.01, 0, keepH * (0.3 + l * 0.15), kw / 2 + 0.002).rotateY(a));
+    add(ks.lit, keep.userData.lamp, keep); add(ks.dark, lampDark, keep);
+    hoist(keep, kTop);
 
-    // Corner towers, each one an event; flags on the front pair.
-    [[-S, -S], [S, -S], [-S, S], [S, S]].forEach(([x, z], i) => {
-      const { t, top } = tower(x, z, cornerH[i], cr);
-      if (i >= 2) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.12, 4).translate(0, 0.06, 0), poleMat); pole.position.y = top; t.add(pole);
-        const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: d.accent, side: THREE.DoubleSide, roughness: 0.85 })); flag.position.y = top + 0.09; t.add(flag); flags.push(flag);
-      }
-    });
-    // Mid-wall towers on the long sides for bigger days.
-    if (!d.restDay && d.events.length >= 4) for (const sx of [-1, 1]) tower(sx * S, 0, Math.min(cornerH[0], cornerH[1]) * 0.8, cr * 0.85);
+    corners.forEach(({ ev, h }, i) => { const { t, top } = tower(i % 2 ? S : -S, i < 2 ? -S : S, h, cr, ev); if (i >= 2) hoist(t, top); });
+    if (!d.restDay && d.events.length >= 4) for (const sx of [-1, 1]) tower(sx * S, 0, Math.min(corners[0].h, corners[1].h) * 0.8, cr * 0.85);
 
     // Gardens around the Reach's palace.
     if (d.restDay) {
       const leaf = new THREE.MeshStandardMaterial({ color: 0x3e5a2c, roughness: 0.9 }), bark = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
       for (let i = 0; i < 9; i++) {
-        const a = Math.PI * (1.08 + i / 8 * 0.84), r = 0.43 + (i % 2) * 0.05, s = 0.8 + rnd() * 0.5, t = riser(Math.cos(a) * r, Math.sin(a) * r, 0.2 * s);
+        const a = Math.PI * (1.08 + i / 8 * 0.84), r = 0.43 + (i % 2) * 0.05, s = 0.8 + rnd() * 0.5, t = riser(Math.cos(a) * r, Math.sin(a) * r, 0.2 * s, 0.2 * s, 0.05);
         add([cyl(0.008, 0.01, 0.06 * s, 0, 0.03 * s, 0, 5)], bark, t);
         add(i % 3 ? [new THREE.SphereGeometry(0.045 * s, 10, 8).translate(0, 0.09 * s, 0)] : [cyl(0, 0.04 * s, 0.16 * s, 0, 0.13 * s, 0, 8)], leaf, t);
       }
     }
-    return { pg, risers, flags, fire, lamp, top: (keepH + 0.3) * P };
+    events.forEach(r => r.traverse(o => { if (o.isMesh) o.userData.ev = r.userData.ev; }));
+    return { pg, risers, flags, events, top: (kTop + 0.1) * P };
   }
 
   const clusters = new Map(), pickables = [];
-  const hitGeo = new THREE.CylinderGeometry(0.58, 0.58, 1.2, 12).translate(0, 0.6, 0), hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const hitGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.6, 12).translate(0, 0.3, 0), hitMat = new THREE.MeshBasicMaterial({ visible: false });
   days.forEach(d => {
     const c = toWorld(d.pin.x, d.pin.y), g = new THREE.Group(); g.position.copy(c); scene.add(g);
     const p = buildPalace(d); g.add(p.pg);
     const hit = new THREE.Mesh(hitGeo, hitMat); hit.userData.day = d.id; g.add(hit); pickables.push(hit);
-    clusters.set(d.id, { d, g, c, ...p, up: false, anchor: { v: 0 }, glow: { v: 1.1 }, burn: { v: 0 } });
+    clusters.set(d.id, { d, g, c, ...p, up: false, anchor: { v: 0 }, focus: { v: 0 } });
   });
-  const beacon = new THREE.PointLight(0xff8a3a, 0, 5, 1.5); scene.add(beacon);
-  const smoke = Array.from({ length: phone ? 4 : 8 }, (_, i) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texSmoke, color: 0x6e645a, transparent: true, depthWrite: false, opacity: 0 }));
-    s.userData.t = i / (phone ? 4 : 8); s.visible = false; scene.add(s); return s;
-  });
+  // Warm courtyard glow for the raised palace, and a soft ring that marks a focused tower.
+  const court = new THREE.PointLight(0xffb36a, 0, 4, 1.6); scene.add(court);
+  const courtState = { v: 0 };
+  const mark = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  mark.position.y = 0.012; scene.add(mark);
 
-  // Camera rig: tweened target + spherical offset; small pointer parallax.
+  // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
   const rig = { tx: 0, ty: 0, tz: 0.3, tilt: 0.5, dist: 17, yaw: 0 }, parallax = { x: 0, y: 0, cx: 0, cy: 0 };
-  let aspect = 16 / 9, activeId = null, hoverId = null, rigTween;
+  let aspect = 16 / 9, activeId = null, hoverId = null, focusEv = null, rigTween;
+  const fit = () => Math.max(1, 1.5 / aspect);
   const overview = () => ({ tx: 0, ty: 0, tz: 0.25, tilt: 0.56, dist: 12.4 * Math.max(1, 1.78 / aspect), yaw: 0 });
-  const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z - 0.05, tilt: 0.98, dist: 4.5 * Math.max(1, 1.5 / aspect), yaw: (k.c.x / W) * 0.4 }; };
+  const focusOn = id => { const k = clusters.get(id); return { tx: k.c.x, ty: k.top * 0.42, tz: k.c.z + (phone ? 0.4 : 0.05), tilt: 0.98, dist: (2.8 + k.top * 1.6) * fit(), yaw: (k.c.x / W) * 0.35 }; };
   Object.assign(rig, overview(), { dist: overview().dist * 1.18, tilt: 0.3 });
-  const moveRig = (to, duration = 1.8) => { rigTween?.kill(); rigTween = gsap.to(rig, { ...to, duration, ease: 'power3.inOut' }); };
+  const moveRig = (to, duration = 1.8, arc = 0) => {
+    rigTween?.kill(); const from = { ...rig }, prog = { p: 0 };
+    rigTween = gsap.to(prog, { p: 1, duration, ease: 'power2.inOut', onUpdate: () => {
+      const p = prog.p, lift = Math.sin(p * Math.PI);
+      for (const key of Object.keys(to)) rig[key] = from[key] + (to[key] - from[key]) * p;
+      rig.dist += lift * arc; rig.tilt -= lift * Math.min(0.25, arc * 0.05);
+    } });
+  };
   const placeCamera = () => {
     const ov = !activeId, px = parallax.cx * (ov ? 0.35 : 0.12), py = parallax.cy * (ov ? 0.2 : 0.08), sy = Math.cos(rig.tilt), sh = Math.sin(rig.tilt);
     camera.position.set(rig.tx + Math.sin(rig.yaw) * sh * rig.dist + px, rig.ty + sy * rig.dist, rig.tz + Math.cos(rig.yaw) * sh * rig.dist + py);
     camera.lookAt(rig.tx + px * 0.4, rig.ty, rig.tz + py * 0.4);
   };
 
-  // Rising: each part pushes up through the painted map in turn, kicking up dust. Lowering sinks it back.
+  // Rising: each part pushes up through the map with a small settle and dust; then lights
+  // come on piece by piece and the banners are hoisted. Lowering reverses it quickly.
   function raise(k, delay = 0) {
     if (k.up) return; k.up = true;
-    gsap.killTweensOf(k.risers.map(r => r.userData));
-    gsap.to(k.risers.map(r => r.userData), { grow: 1, duration: 1.3, ease: 'power3.out', stagger: 0.07, delay });
-    gsap.to(k.anchor, { v: 1, duration: 0.9, delay, ease: 'power2.inOut' });
-    gsap.delayedCall(delay, () => { for (let i = 0; i < (phone ? 22 : 48); i++) { const a = rnd() * 6.28, r = 0.35 + rnd() * 0.25; spawn(k.c.x + Math.cos(a) * r, 0.03, k.c.z + Math.sin(a) * r, Math.cos(a) * (0.2 + rnd() * 0.4), 0.15 + rnd() * 0.3, Math.sin(a) * (0.2 + rnd() * 0.4), 1 + rnd() * 0.8, 0.32, 0.24, 0.16, 0.94, -0.25); } });
+    const us = k.risers.map(r => r.userData);
+    gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
+    gsap.to(us, { grow: 1, duration: 1.25, ease: 'back.out(1.15)', stagger: 0.07, delay });
+    gsap.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.1 });
+    gsap.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 1.5 });
+    gsap.to(k.anchor, { v: 1, duration: 1, delay, ease: 'power2.inOut' });
+    gsap.delayedCall(delay + 0.1, () => {
+      for (let i = 0; i < (phone ? 26 : 60); i++) { const a = rnd() * 6.28, r = (0.35 + rnd() * 0.3) * P; spawn(k.c.x + Math.cos(a) * r, 0.03, k.c.z + Math.sin(a) * r, Math.cos(a) * (0.25 + rnd() * 0.5), 0.15 + rnd() * 0.35, Math.sin(a) * (0.25 + rnd() * 0.5), 1 + rnd() * 0.9, 0.3, 0.23, 0.15, 0.94, -0.25); }
+    });
   }
   function lower(k) {
     if (!k.up) return; k.up = false;
-    gsap.killTweensOf(k.risers.map(r => r.userData));
-    gsap.to([...k.risers].reverse().map(r => r.userData), { grow: 0, duration: 0.7, ease: 'power2.in', stagger: 0.03 });
-    gsap.to(k.anchor, { v: 0, duration: 0.8, ease: 'power2.inOut' });
+    const us = k.risers.map(r => r.userData);
+    gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
+    gsap.to(us, { on: 0, hl: 0, duration: 0.25 });
+    gsap.to(k.flags.map(f => f.userData), { up: 0, duration: 0.3 });
+    gsap.to([...us].reverse(), { grow: 0, duration: 0.6, ease: 'power2.in', stagger: 0.025, delay: 0.1 });
+    gsap.to(k.anchor, { v: 0, duration: 0.7, ease: 'power2.inOut' });
   }
   let built = false;
   function build(fast) {
@@ -359,35 +360,52 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   function setActive(id) {
     if (id === activeId) return;
     const prev = activeId && clusters.get(activeId); activeId = id && clusters.has(id) ? id : null;
-    if (prev) { gsap.to(prev.burn, { v: 0, duration: 0.5 }); gsap.to(prev.glow, { v: 1.1, duration: 0.8 }); lower(prev); }
-    gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.86 : 1), g: TABLE * (activeId ? 0.86 : 1), b: TABLE * (activeId ? 0.86 : 1), duration: 0.8 });
-    gsap.to(litMat, { opacity: activeId ? 0.16 : 0, duration: 1 });
-    if (!activeId) { moveRig(overview()); return; }
+    setFocusEvent(null);
+    if (prev) lower(prev);
+    gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
+    gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
+    gsap.to(courtState, { v: 0, duration: 0.3 });
+    if (!activeId) { moveRig(overview(), 1.6); return; }
     const k = clusters.get(activeId);
-    moveRig(focusOn(activeId)); raise(k, 0.55);
-    gsap.to(k.burn, { v: 1, duration: 1.4, delay: 1.6, ease: 'power2.out' });
-    gsap.to(k.glow, { v: 3, duration: 1.6, delay: 0.6 });
+    const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
+    moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
+    raise(k, prev ? 0.9 : 0.5);
+    gsap.to(courtState, { v: 1, duration: 1.4, delay: prev ? 2 : 1.6 });
   }
-  function setHover(id) {
-    if (id === hoverId) return;
-    const prev = hoverId && clusters.get(hoverId); hoverId = id;
-    if (prev && prev.d.id !== activeId) gsap.to(prev.glow, { v: 1.1, duration: 0.4 });
-    const k = id && clusters.get(id); if (k && k.d.id !== activeId) gsap.to(k.glow, { v: 2.2, duration: 0.4 });
+  function setHover(id) { hoverId = id; }
+  function setFocusEvent(i) {
+    focusEv = i ?? null; const k = activeId && clusters.get(activeId); if (!k) return;
+    gsap.to(k.focus, { v: focusEv === null ? 0 : 1, duration: 0.35 });
+    k.events.forEach(r => gsap.to(r.userData, { hl: r.userData.ev === focusEv ? 1 : 0, duration: 0.35 }));
   }
 
-  // Pointer: parallax + picking palaces.
+  // Pointer: parallax, picking kingdoms in the overview, and towers once a palace is up.
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  let onPick = () => {}, onHover = () => {}, pickHover = null;
-  const pick = e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObjects(pickables, false)[0]?.object.userData.day || null; };
-  const move = e => { const r = canvas.getBoundingClientRect(); parallax.x = ((e.clientX - r.left) / r.width - 0.5) * 2; parallax.y = ((e.clientY - r.top) / r.height - 0.5) * 2; const id = pick(e); if (id !== pickHover) { pickHover = id; canvas.style.cursor = id ? 'pointer' : ''; onHover(id); } };
-  const leave = () => { parallax.x = parallax.y = 0; if (pickHover) { pickHover = null; canvas.style.cursor = ''; onHover(null); } };
-  const click = e => { const id = pick(e); if (id) onPick(id); };
+  let onPick = () => {}, onHover = () => {}, onEventHover = () => {}, onEventPick = () => {}, pickHover = null, evHover = null;
+  const aim = e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); };
+  const pickTower = () => { const k = activeId && clusters.get(activeId); if (!k || !k.up) return null; const meshes = []; k.events.forEach(r => r.traverse(o => o.isMesh && meshes.push(o))); return ray.intersectObjects(meshes, false)[0]?.object.userData.ev ?? null; };
+  const pickDay = () => ray.intersectObjects(pickables, false)[0]?.object.userData.day || null;
+  const move = e => {
+    const r = canvas.getBoundingClientRect(); parallax.x = ((e.clientX - r.left) / r.width - 0.5) * 2; parallax.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    aim(e); const ev = pickTower(), id = ev === null && !activeId ? pickDay() : null;
+    if (ev !== evHover) { evHover = ev; onEventHover(ev); }
+    if (id !== pickHover) { pickHover = id; onHover(id); }
+    canvas.style.cursor = ev !== null || id ? 'pointer' : '';
+  };
+  const leave = () => { parallax.x = parallax.y = 0; if (pickHover) { pickHover = null; onHover(null); } if (evHover !== null) { evHover = null; onEventHover(null); } canvas.style.cursor = ''; };
+  const click = e => { aim(e); const ev = pickTower(); if (ev !== null) return onEventPick(ev); const id = pickDay(); if (id && id !== activeId) onPick(id); };
   if (!phone) { canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', leave); }
   canvas.addEventListener('click', click);
 
-  const clock = new THREE.Clock(); let frameCb = () => {}, lastCam = '', visible = true, dirtySize = true, emberAcc = 0;
-  const v = new THREE.Vector3(), firePos = new THREE.Vector3();
-  const project = (id, out = {}) => { const k = clusters.get(id); v.set(k.c.x, 0.06, k.c.z + 0.85 * k.anchor.v).project(camera); out.x = (v.x + 1) * 50; out.y = (1 - v.y) * 50; return out; };
+  const clock = new THREE.Clock(); let frameCb = () => {}, lastCam = '', visible = true, dirtySize = true;
+  const v = new THREE.Vector3(), w3 = new THREE.Vector3();
+  const project = (id, out = {}) => { const k = clusters.get(id); v.set(k.c.x, 0.06, k.c.z + (0.3 * P + 0.32) * k.anchor.v).project(camera); out.x = (v.x + 1) * 50; out.y = (1 - v.y) * 50; return out; };
+  const towerOf = i => { const k = activeId && clusters.get(activeId); return k?.events.find(r => r.userData.ev === i) || null; };
+  const projectEvent = (i, out = {}) => {
+    const r = towerOf(i); if (!r || r.userData.grow < 0.5) return null;
+    r.getWorldPosition(w3); w3.y += (r.userData.top + 0.06) * P; v.copy(w3).project(camera);
+    out.x = (v.x + 1) * 50; out.y = (1 - v.y) * 50; return out;
+  };
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     const dpr = Math.min(devicePixelRatio, phone ? 1.5 : 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
@@ -402,65 +420,63 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
 
-    let hot = null;
     for (const k of clusters.values()) {
-      for (const r of k.risers) { const u = r.userData, gr = u.grow; r.visible = gr > 0.001; r.position.y = u.y0 - (1 - gr) * (u.h + 0.04); }
-      k.flags.forEach((f, i) => { f.rotation.y = Math.sin(t * 2.4 + k.c.x + i) * 0.4; });
-      k.lamp.emissiveIntensity = k.glow.v * (0.9 + 0.1 * Math.sin(t * 7 + k.c.x * 3));
-      const b = k.burn.v; k.fire.visible = b > 0.01;
-      if (k.fire.visible) {
-        k.fire.material.uniforms.uTime.value = t; k.fire.material.uniforms.uPower.value = b;
-        k.fire.quaternion.copy(camera.quaternion); k.fire.getWorldPosition(firePos); hot = k;
+      const shown = k.up || k.risers.some(r => r.userData.grow > 0.001);
+      k.pg.visible = shown; if (!shown) continue;
+      for (const r of k.risers) {
+        const u = r.userData; r.visible = u.grow > 0.001; r.position.y = u.y0 - (1 - u.grow) * (u.h + 0.04);
+        const dim = u.ev === undefined ? 1 - k.focus.v * 0.45 : 1 - k.focus.v * 0.45 * (1 - u.hl);
+        u.lamp.emissiveIntensity = u.on * dim * (1.2 + u.hl * 2.6) * (0.92 + 0.08 * Math.sin(t * 6 + r.position.x * 40));
       }
+      k.flags.forEach((f, i) => { const u = f.userData; f.position.y = u.low + (u.high - u.low) * u.up; f.scale.x = Math.max(0.001, u.up); f.rotation.y = Math.sin(t * 2.4 + k.c.x + i) * 0.4 * u.up; });
     }
-    // Signal fire: light, embers and smoke from the active palace.
-    if (hot) {
-      const b = hot.burn.v; beacon.position.set(firePos.x, firePos.y + 0.15, firePos.z);
-      beacon.intensity = b * (3.2 + Math.sin(t * 13) * 0.5 + Math.sin(t * 7.3) * 0.6);
-      emberAcc += dt * b * (phone ? 18 : 40);
-      while (emberAcc > 1) { emberAcc--; spawn(firePos.x + (rnd() - 0.5) * 0.06, firePos.y + 0.06, firePos.z + (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.12, 0.35 + rnd() * 0.45, (rnd() - 0.5) * 0.12, 1.4 + rnd() * 1.4, 1, 0.45 + rnd() * 0.2, 0.12, 0.99, 0.05); }
-      smoke.forEach(s => {
-        s.userData.t = (s.userData.t + dt * 0.18) % 1; const u = s.userData.t; s.visible = true;
-        s.position.set(firePos.x + Math.sin(u * 4 + t * 0.3) * 0.08 + u * 0.25, firePos.y + 0.2 + u * 1.6, firePos.z - u * 0.15);
-        s.scale.setScalar(0.25 + u * 1.1); s.material.opacity = b * 0.32 * Math.sin(u * Math.PI); s.material.rotation = u * 2;
-      });
-    } else { beacon.intensity = 0; smoke.forEach(s => { s.visible = false; }); }
+    const ak = activeId && clusters.get(activeId);
+    if (ak) {
+      court.position.set(ak.c.x, 0.3 * P, ak.c.z + 0.15);
+      court.intensity = courtState.v * (ak.d.theme === 'silver' || ak.d.theme === 'ice' ? 0.7 : 1.4) * (1 + 0.06 * Math.sin(t * 3.1));
+      const r = focusEv !== null && towerOf(focusEv);
+      if (r) { r.getWorldPosition(w3); mark.position.x = w3.x; mark.position.z = w3.z; mark.scale.setScalar(r.userData.rad * P * 1.6); }
+      mark.material.opacity = ak.focus.v * (0.55 + 0.25 * Math.sin(t * 4));
+    } else { court.intensity = 0; mark.material.opacity = 0; }
+    mark.visible = mark.material.opacity > 0.01;
 
     for (let i = 0; i < POOL; i++) {
       if (pLife[i] <= 0) continue; pLife[i] -= dt; const j = i * 3;
       if (pLife[i] <= 0) { pPos[j + 1] = -50; pCol[j] = pCol[j + 1] = pCol[j + 2] = 0; continue; }
       pVel[j + 1] += pGrav[i] * dt; pVel[j] *= pDrag[i]; pVel[j + 1] *= pDrag[i]; pVel[j + 2] *= pDrag[i];
       pPos[j] += (pVel[j] + Math.sin(t * 3 + pPhase[i]) * 0.04) * dt; pPos[j + 1] = Math.max(0.01, pPos[j + 1] + pVel[j + 1] * dt); pPos[j + 2] += pVel[j + 2] * dt;
-      const f = pLife[i] / pMax[i], a = Math.min(1, f * 1.5) * (0.6 + 0.4 * Math.sin(t * 20 + pPhase[i]));
+      const a = Math.min(1, pLife[i] / pMax[i] * 1.5);
       pCol[j] = pBase[j] * a; pCol[j + 1] = pBase[j + 1] * a; pCol[j + 2] = pBase[j + 2] * a;
     }
     pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
     for (let i = 0; i < MOTES; i++) { const j = i * 3, s = mSeed[i]; mPos[j] += Math.sin(t * 0.13 + s) * dt * 0.05; mPos[j + 1] += Math.sin(t * 0.21 + s * 2) * dt * 0.03; mPos[j + 2] += Math.cos(t * 0.11 + s) * dt * 0.04; }
     mGeo.attributes.position.needsUpdate = true;
-    mist.forEach(s => { s.position.x += s.userData.v * dt; if (s.position.x > W / 2 + 3) s.position.x = -W / 2 - 3; if (s.position.x < -W / 2 - 3) s.position.x = W / 2 + 3; s.material.rotation += dt * 0.02; });
+    mist.forEach(s => { s.position.x += s.userData.v * dt; if (s.position.x > W / 2 + 3) s.position.x = -W / 2 - 3; if (s.position.x < -W / 2 - 3) s.position.x = W / 2 + 3; s.rotation.y += dt * 0.02; });
     candles.forEach(c => { const f = 0.75 + 0.25 * Math.sin(t * 9 + c.seed) * Math.sin(t * 5.3 + c.seed * 2) + 0.08 * Math.sin(t * 23 + c.seed); c.light.intensity = 3 * f; c.halo.material.opacity = 0.45 * f; });
 
-    if (activeId) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
+    if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
     placeCamera();
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();
     const sig = camera.matrixWorld.elements.map(n => n.toFixed(4)).join() + aspect;
-    if (sig !== lastCam || dirtySize) { lastCam = sig; dirtySize = false; frameCb(project); }
+    if (sig !== lastCam || dirtySize || focusEv !== null) { lastCam = sig; dirtySize = false; frameCb(project, projectEvent); }
   }
   const run = () => renderer.setAnimationLoop(visible && !document.hidden ? loop : null);
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; clock.getDelta(); run(); });
   io.observe(canvas); document.addEventListener('visibilitychange', run); run();
 
   return {
-    build, setActive, setHover, project,
+    build, setActive, setHover, setFocusEvent, project, projectEvent,
     onFrame(cb) { frameCb = cb; lastCam = ''; },
     onPick(cb) { onPick = cb; }, onHover(cb) { onHover = cb; },
+    onEventHover(cb) { onEventHover = cb; }, onEventPick(cb) { onEventPick = cb; },
     dispose() {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click);
-      gsap.killTweensOf([rig, routeState, tableMat.color, litMat]);
-      clusters.forEach(k => gsap.killTweensOf([k.glow, k.burn, ...k.risers.map(r => r.userData)]));
+      rigTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
+      clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
+      clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));
       [tableTex, litTex, env, texStone, texRoof, texDot, texSmoke].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
     },
   };

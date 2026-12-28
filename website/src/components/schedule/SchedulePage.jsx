@@ -40,6 +40,9 @@ export default function SchedulePage() {
   const decreeRef = useRef(null);
   const pinRefs = useRef({});
   const mapRef = useRef(null);
+  const tagRef = useRef(null);
+  const [focusEv, setFocusEv] = useState(null);
+  const [touched, setTouched] = useState(() => !!dayFromUrl());
   const [gl, setGl] = useState(canWarTable ? 'loading' : 'off');
   const [fastBuild] = useState(introDone);
   const table3d = gl !== 'off' && !reduce;
@@ -84,11 +87,12 @@ export default function SchedulePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [introDone, reduce]);
 
-  const openDay = useCallback((id) => {
+  const openDay = useCallback((id, scroll = true) => {
     setView('map');
     setActiveId(id);
+    setTouched(true);
     syncUrl(id);
-    if (window.innerWidth < 1100) {
+    if (scroll && window.innerWidth < 1100) {
       setTimeout(() => decreeRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }), 140);
     }
   }, [reduce]);
@@ -100,12 +104,29 @@ export default function SchedulePage() {
     if (lastId) pinRefs.current[lastId]?.focus();
   }, [activeId]);
 
+  const activeIndex = active ? SCHEDULE_DAYS.indexOf(active) : -1;
+  const prevDay = activeIndex > 0 ? SCHEDULE_DAYS[activeIndex - 1] : null;
+  const nextDay = activeIndex >= 0 && activeIndex < SCHEDULE_DAYS.length - 1 ? SCHEDULE_DAYS[activeIndex + 1] : null;
+  const stepDay = useCallback((d) => { if (d) openDay(d.id, false); }, [openDay]);
+  useEffect(() => { setFocusEv(null); }, [activeId]);
+
+  const pickEvent = useCallback((i) => {
+    setFocusEv(i);
+    const ev = active?.events[i];
+    if (ev) document.getElementById(`sch-ev-${ev.id}`)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  }, [active, reduce]);
+
   useEffect(() => {
     if (!active) return;
-    const onKey = (e) => { if (e.key === 'Escape') closeDay(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') return closeDay();
+      if (e.target.closest?.('input, textarea, select')) return;
+      if (e.key === 'ArrowLeft' && prevDay) stepDay(prevDay);
+      if (e.key === 'ArrowRight' && nextDay) stepDay(nextDay);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, closeDay]);
+  }, [active, closeDay, prevDay, nextDay, stepDay]);
 
   // Gentle camera move inside the table's own frame, never pushing it outside.
   const cameraStyle = useMemo(() => {
@@ -157,15 +178,19 @@ export default function SchedulePage() {
                       assets={SCHEDULE_ASSETS}
                       activeId={activeId}
                       hoverId={hoverId}
+                      focusEvent={focusEv}
                       built={introDone}
                       fastBuild={fastBuild}
                       phone={mobile}
                       pinRefs={pinRefs}
                       mapRef={mapRef}
+                      tagRef={tagRef}
                       onReady={() => setGl('on')}
                       onFail={() => setGl('off')}
                       onPick={openDay}
                       onHover={setHoverId}
+                      onEventHover={setFocusEv}
+                      onEventPick={pickEvent}
                     />
                   )}
                   <div className="sch-camera" style={cameraStyle}>
@@ -224,6 +249,74 @@ export default function SchedulePage() {
                   </div>
                   <div className="sch-map-candle" aria-hidden="true" />
                   <AtmosphereLayer theme={theme} reducedMotion={!!reduce} isMobile={mobile} />
+                  {is3d && (
+                    <div className="sch-tower-tag" ref={tagRef} data-ev={focusEv ?? undefined} aria-hidden="true">
+                      {active && focusEv !== null && active.events[focusEv] && <>
+                        <span className="sch-tower-tag-name">{active.events[focusEv].name}</span>
+                        <span className="sch-tower-tag-time">{active.events[focusEv].time}</span>
+                      </>}
+                    </div>
+                  )}
+                  <AnimatePresence>
+                    {active ? (
+                      <motion.div
+                        key="map-ui"
+                        className="sch-map-ui"
+                        initial={reduce ? false : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.35 }}
+                      >
+                        <button className="sch-map-back" onClick={closeDay}>
+                          <span aria-hidden="true">←</span> All kingdoms
+                        </button>
+                        <div className="sch-map-pager" role="group" aria-label="Change day">
+                          <button
+                            className="sch-map-step"
+                            onClick={() => stepDay(prevDay)}
+                            disabled={!prevDay}
+                            aria-label={prevDay ? `Previous day: ${prevDay.day}, ${prevDay.kingdom}` : 'No earlier day'}
+                          >
+                            <span aria-hidden="true">‹</span>
+                          </button>
+                          <AnimatePresence mode="wait" initial={false}>
+                            <motion.span
+                              key={active.id}
+                              className="sch-map-pager-label"
+                              initial={reduce ? false : { opacity: 0, y: 8, filter: 'blur(4px)' }}
+                              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(4px)' }}
+                              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                              aria-live="polite"
+                            >
+                              <span className="sch-map-pager-day">{active.day} of {String(SCHEDULE_DAYS.length).padStart(2, '0')}</span>
+                              <span className="sch-map-pager-name">{active.kingdom}</span>
+                            </motion.span>
+                          </AnimatePresence>
+                          <button
+                            className="sch-map-step"
+                            onClick={() => stepDay(nextDay)}
+                            disabled={!nextDay}
+                            aria-label={nextDay ? `Next day: ${nextDay.day}, ${nextDay.kingdom}` : 'No later day'}
+                          >
+                            <span aria-hidden="true">›</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    ) : introDone && !touched && (
+                      <motion.p
+                        key="map-hint"
+                        className="sch-map-hint"
+                        style={{ x: '-50%' }}
+                        initial={reduce ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.5, delay: reduce ? 0 : 1.2 }}
+                      >
+                        Choose a house to raise its stronghold
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
 
@@ -254,6 +347,8 @@ export default function SchedulePage() {
                     day={active}
                     onClose={closeDay}
                     reduce={reduce}
+                    focusEv={focusEv}
+                    onFocusEv={setFocusEv}
                   />
                 )}
               </AnimatePresence>
@@ -286,7 +381,7 @@ export default function SchedulePage() {
   );
 }
 
-function RoyalDecree({ day, onClose, reduce }) {
+function RoyalDecree({ day, onClose, reduce, focusEv, onFocusEv }) {
   return (
     <motion.article
       className={`sch-decree theme-${day.theme}`}
@@ -320,7 +415,12 @@ function RoyalDecree({ day, onClose, reduce }) {
           {day.events.map((ev, i) => (
             <motion.li
               key={ev.id}
-              className="sch-event"
+              id={`sch-ev-${ev.id}`}
+              className={`sch-event ${focusEv === i ? 'is-linked' : ''}`}
+              onMouseEnter={() => onFocusEv(i)}
+              onMouseLeave={() => onFocusEv(null)}
+              onFocus={() => onFocusEv(i)}
+              onBlur={() => onFocusEv(null)}
               initial={reduce ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25, delay: reduce ? 0 : 0.04 * i + 0.1 }}

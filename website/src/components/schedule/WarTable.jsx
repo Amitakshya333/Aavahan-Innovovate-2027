@@ -4,10 +4,11 @@ import { useEffect, useRef } from 'react';
  * WebGL war table behind the HTML pins. Pins stay real buttons; each frame the
  * scene tells us where their kingdom sits on screen and we move them there.
  * Calls onFail() if WebGL or the textures cannot load, so the flat table stays.
+ * focusEvent links a tower to an event; tagRef is the label that floats above it.
  */
-export default function WarTable({ days, route, assets, activeId, hoverId, built, fastBuild, phone, pinRefs, mapRef, onReady, onFail, onPick, onHover }) {
+export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick }) {
   const canvas = useRef(null), map = useRef(null), cbs = useRef({});
-  cbs.current = { onReady, onFail, onPick, onHover };
+  cbs.current = { onReady, onFail, onPick, onHover, onEventHover, onEventPick };
 
   useEffect(() => {
     let gone = false, m;
@@ -18,14 +19,23 @@ export default function WarTable({ days, route, assets, activeId, hoverId, built
         m = map.current = x;
         x.onPick(id => cbs.current.onPick?.(id));
         x.onHover(id => cbs.current.onHover?.(id));
+        x.onEventHover(i => cbs.current.onEventHover?.(i));
+        x.onEventPick(i => cbs.current.onEventPick?.(i));
         const spot = {};
-        x.onFrame(project => {
+        const tagSpot = {};
+        x.onFrame((project, projectEvent) => {
           for (const d of days) {
             const el = pinRefs.current[d.id]; if (!el) continue;
             project(d.id, spot); el.style.left = `${spot.x.toFixed(2)}%`; el.style.top = `${spot.y.toFixed(2)}%`;
           }
           const box = mapRef.current, id = box?.dataset.active;
           if (box && id) { project(id, spot); box.style.setProperty('--fx', `${spot.x.toFixed(1)}%`); box.style.setProperty('--fy', `${spot.y.toFixed(1)}%`); }
+          const tag = tagRef.current, ev = tag?.dataset.ev;
+          if (tag) {
+            const at = ev !== undefined && ev !== '' && projectEvent(+ev, tagSpot);
+            tag.classList.toggle('on', !!at);
+            if (at) { tag.style.left = `${Math.min(88, Math.max(12, at.x)).toFixed(2)}%`; tag.style.top = `${Math.max(24, at.y).toFixed(2)}%`; }
+          }
         });
         cbs.current.onReady?.();
       })
@@ -43,6 +53,7 @@ export default function WarTable({ days, route, assets, activeId, hoverId, built
   useEffect(() => { if (built) map.current?.build(fastBuild); }, [built, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { map.current?.setActive(activeId); }, [activeId, ready]);
   useEffect(() => { map.current?.setHover(hoverId); }, [hoverId, ready]);
+  useEffect(() => { map.current?.setFocusEvent(focusEvent); }, [focusEvent, ready]);
 
   return <canvas ref={canvas} className="sch-gl" aria-hidden="true" />;
 }
