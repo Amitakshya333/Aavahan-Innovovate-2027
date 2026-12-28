@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { createSound } from '../sound.js';
 import { setSoundOn } from '../sfx.js';
 import { useSite } from '../lib/site.jsx';
-const LINKS = [['kingdoms', 'Kingdoms'], ['events', 'Events'], ['pass', 'Royal pass'], ['tshirt', 'T-shirt'], ['/schedule', 'Schedule'], ['/gallery', 'Gallery']];
+const LINKS = [['kingdoms', 'Kingdoms'], ['events', 'Events'], ['pass', 'Royal pass'], ['/tshirt', 'T-shirt'], ['/schedule', 'Schedule'], ['/gallery', 'Gallery']];
 /** `ui` exists on the home page only; elsewhere the links lead back to it. */
 export default function Header({ ui, full }) {
   const { user } = useSite(), [path, nav] = useLocation(), account = () => { setOpen(false); nav(user ? '/dashboard' : `/signin${path === '/' || path === '/signin' ? '' : `?next=${encodeURIComponent(path)}`}`); }, accountName = user ? 'Dashboard' : 'Sign in';
