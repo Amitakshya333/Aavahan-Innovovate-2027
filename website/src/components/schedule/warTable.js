@@ -116,12 +116,27 @@ const SEA = [0.0044, 0.0157, 0.0229];
 function endlessMap(mat, w, h, bg, tint = 1) {
   const sea = { value: 0 }; mat.userData.sea = sea;
   const c = SEA.map(v => (v * tint).toFixed(5)).join(', ');
+  const img = mat.map.image, texSize = new THREE.Vector2(img.width || 4096, img.height || 2304);
   mat.onBeforeCompile = sh => {
-    sh.uniforms.bgTone = { value: new THREE.Color(bg) }; sh.uniforms.seaTime = sea;
+    sh.uniforms.bgTone = { value: new THREE.Color(bg) }; sh.uniforms.seaTime = sea; sh.uniforms.texSize = { value: texSize };
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 bgTone;
 uniform float seaTime;
+uniform vec2 texSize;
+// Catmull-Rom bicubic in 9 bilinear taps: on close zoom the painting stays smooth and keeps
+// its edges instead of showing the bilinear texel grid.
+vec4 sampleBicubic(sampler2D t, vec2 uv) {
+  vec2 sp = uv * texSize, tp = floor(sp - 0.5) + 0.5, f = sp - tp;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2, t0 = (tp - 1.0) / texSize, t3 = (tp + 2.0) / texSize, t12 = (tp + w2 / w12) / texSize;
+  vec4 r = vec4(0.0);
+  r += texture2D(t, vec2(t0.x, t0.y)) * w0.x * w0.y + texture2D(t, vec2(t12.x, t0.y)) * w12.x * w0.y + texture2D(t, vec2(t3.x, t0.y)) * w3.x * w0.y;
+  r += texture2D(t, vec2(t0.x, t12.y)) * w0.x * w12.y + texture2D(t, vec2(t12.x, t12.y)) * w12.x * w12.y + texture2D(t, vec2(t3.x, t12.y)) * w3.x * w12.y;
+  r += texture2D(t, vec2(t0.x, t3.y)) * w0.x * w3.y + texture2D(t, vec2(t12.x, t3.y)) * w12.x * w3.y + texture2D(t, vec2(t3.x, t3.y)) * w3.x * w3.y;
+  return max(r, 0.0);
+}
 const vec2 board = vec2(${w.toFixed(1)}, ${h.toFixed(1)});
 const vec3 seaBase = vec3(${c});
 float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -131,7 +146,19 @@ float vnoise(vec2 p) {
 }
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }`)
       .replace('#include <map_fragment>', `
-  vec4 sampledDiffuseColor = texture2D(map, clamp(vMapUv, 0.0, 1.0));
+  vec2 muv = clamp(vMapUv, 0.0, 1.0);
+  // Texels per screen pixel: below 1 the painting is magnified (zoomed in).
+  vec2 tpp = fwidth(vMapUv) * texSize; float mag = 1.0 - smoothstep(0.6, 1.1, max(tpp.x, tpp.y));
+  vec4 sampledDiffuseColor = texture2D(map, muv);
+  if (mag > 0.0) {
+    vec4 cub = sampleBicubic(map, muv);
+    // Fine brushed-paper grain, sub-texel, fading in only while magnified, so close-ups read
+    // as painted texture rather than a smooth smear.
+    vec2 gp = vMapUv * texSize * 3.0;
+    float grain = (vnoise(gp) - 0.5) * 0.7 + (vnoise(gp * 2.3 + 7.0) - 0.5) * 0.3;
+    cub.rgb *= 1.0 + grain * 0.07 * smoothstep(0.0, 0.6, mag) * (1.0 - smoothstep(0.98, 1.0, max(abs(vMapUv.x - 0.5), abs(vMapUv.y - 0.5)) * 2.0));
+    sampledDiffuseColor = mix(sampledDiffuseColor, cub, mag);
+  }
   diffuseColor *= sampledDiffuseColor;`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
 {
@@ -178,7 +205,7 @@ gl_FragColor.rgb = mix(fadeTo, gl_FragColor.rgb, mapEdge(vMapUv));`);
 
 export async function createWarTable(canvas, { days, route, assets, phone }) {
   const rnd = seeded(2027);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(BG);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
@@ -194,7 +221,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const loader = new THREE.TextureLoader();
   const load = url => new Promise((ok, no) => loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); ok(t); }, undefined, no));
   const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
-  const [tableTex, litTex] = await Promise.all([load(hd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
+  // The map is what people zoom into: phones with a sharp screen and room for a 4096px texture get the full-size painting too.
+  const mapHd = url => (!phone || (devicePixelRatio >= 2 && renderer.capabilities.maxTextureSize >= 4096)) ? url.replace(/\.webp$/, '@2x.webp') : url;
+  const [tableTex, litTex] = await Promise.all([load(mapHd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
   // Average map colour in a ring around a pin (map %), so a palace's base can take on its land's tone.
   const groundAt = (() => {
@@ -709,7 +738,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
     // Native pixel ratio: a non-integer CSS downscale of a supersampled canvas makes fine lines crunchy; MSAA does the smoothing.
-    const dpr = Math.min(devicePixelRatio || 1, phone ? 1.5 : 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    const dpr = Math.min(devicePixelRatio || 1, 2); renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     if (composer) { composer.setPixelRatio(dpr); composer.setSize(w, h); }
     const a = w / h, changed = Math.abs(a - aspect) > 0.02; aspect = a; camera.aspect = a; camera.updateProjectionMatrix();
     if (changed && !rigTween?.isActive()) Object.assign(rig, activeId ? focusOn(activeId) : overview());
