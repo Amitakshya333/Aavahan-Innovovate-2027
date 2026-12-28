@@ -3,11 +3,12 @@ import { Link, useLocation } from 'wouter';
 import QRCode from 'qrcode';
 import { useSite } from '../lib/site.jsx';
 import Header from '../components/Header.jsx';
+import Reveal from '../components/Reveal.jsx';
 
 export function Page({ title, picture, tone = '', wide, children, lead }) {
   const { fest, demo } = useSite(); useEffect(() => { document.title = `${title} | AAVAHAN × INNOVOVATE 2027`; }, [title]);
   return <div className={`chamber ${tone}`}><a className="skip" href="#content">Skip to content</a><Header full={false} />{picture && <div className="banner" style={{ backgroundImage: `url(${picture})` }} />}
-    <main id="content" tabIndex={-1} className={`${wide ? 'wide' : ''} ${picture ? 'under' : ''}`}>{demo && fest.notice && <p className="note demo">{fest.notice}</p>}<h1 className={/\S{11}/.test(title) ? 'long' : undefined}>{title}</h1>{lead && <p className="lead">{lead}</p>}{children}</main><Footer /></div>;
+    <main id="content" tabIndex={-1} className={`${wide ? 'wide' : ''} ${picture ? 'under' : ''}`}>{demo && fest.notice && <p className="note demo">{fest.notice}</p>}<Reveal as="h1" key={title} sigil={title} className={/\S{11}/.test(title) ? 'long' : undefined}>{title}</Reveal>{lead && <Reveal key={lead} variant="body" delay={0.35} className="lead">{lead}</Reveal>}{children}</main><Footer /></div>;
 }
 export const Footer = () => <footer className="foot"><nav aria-label="More pages">{[['/schedule', 'Schedule'], ['/about', 'About'], ['/contact', 'Contact'], ['/terms', 'Terms'], ['/refunds', 'Refunds']].map(([h, l]) => <Link key={h} href={h}>{l}</Link>)}</nav><p>Sambalpur University Institute of Information Technology</p></footer>;
 export function Field({ label, hint, area, options, ...p }) {

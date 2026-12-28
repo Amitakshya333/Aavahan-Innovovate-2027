@@ -35,3 +35,7 @@ textarea,select{font:inherit;color:inherit;font-weight:400;width:100%;min-height
 @media(max-width:899px) and (orientation:portrait){.ribbon~main .hero{padding-bottom:278px}.ribbon~main .hero-foot{bottom:76px}}
 .chamber .siblings a{text-decoration:none}.siblings{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.siblings a{min-height:44px;display:flex;align-items:center;padding:0 16px;background:rgb(12 13 16/.72);color:#fff;border:1px solid color-mix(in srgb,var(--tone) 55%,transparent);transition:background .2s,color .2s}.siblings a:hover,.siblings a[aria-current]{background:var(--tone);color:var(--obsidian)}.siblings a[aria-current]{font-weight:600}.siblings span{color:var(--silver);padding:0 6px}
 @media(max-width:560px){.chamber h1.long{font-size:min(7.2vw,2.3rem)}}
+
+/* Credits-style reveal: the small sigil that leads a revealed title. */
+.reveal-mark{display:inline-grid;place-items:center;width:.62em;height:.62em;margin-right:.32em;vertical-align:.08em;color:var(--gold,#c8a45c)}
+.reveal-mark .sigil{width:100%;height:100%;fill:currentColor;opacity:.9}
