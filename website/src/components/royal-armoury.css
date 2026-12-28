@@ -270,7 +270,8 @@
 }
 
 .ra-shirt--back img {
-  transform: translateY(-10.5%) scale(.94);
+  /* The back artwork has larger transparent top and bottom margins than the front. */
+  transform: translateY(-24%) scale(.94);
   transform-origin: center;
 }
 
