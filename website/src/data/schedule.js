@@ -7,6 +7,8 @@ export const SCHEDULE_ASSETS = {
   table: '/schedule/painted-table/painted-table.webp',
   illuminated: '/schedule/painted-table/illuminated-table.webp',
   chamber: '/schedule/backgrounds/dragonstone-chamber.webp',
+  // Painted palace per day theme, standing on the map in palace view (@2x served on desktop).
+  palaces: Object.fromEntries(['ice', 'fire', 'silver', 'emerald', 'gold', 'crimson'].map(t => [t, `/schedule/palaces/${t}.webp`])),
 };
 
 export const SCHEDULE_DAYS = [

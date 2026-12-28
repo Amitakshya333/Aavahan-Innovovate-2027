@@ -26,7 +26,6 @@ const STYLES = {
   gold: { stone: 0xc4a77a, roof: 0xc9a24a, roof2: 'dome', lamp: 0xffc070, metal: true },
   crimson: { stone: 0xa05a48, roof: 0xb98d48, roof2: 'cone', lamp: 0xffb060, metal: true },
 };
-// Candles painted in the table's corners (map %), so their light can flicker.
 
 function hours(time) {
   const t = [...time.matchAll(/(\d+):(\d+)\s*(AM|PM)/g)].map(([, h, m, ap]) => (+h % 12) + (ap === 'PM' ? 12 : 0) + +m / 60);
@@ -197,6 +196,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
   const [tableTex, litTex] = await Promise.all([load(hd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
+  const palaceTex = Object.fromEntries(await Promise.all(Object.entries(assets.palaces || {}).map(([t, url]) => load(hd(url)).catch(() => load(url)).catch(() => null).then(x => [t, x]))));
 
   // Post (desktop): 4x MSAA target and a light bloom so lit windows and candles glow.
   let composer = null, bloom = null;
@@ -239,18 +239,53 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   };
 
 
-  // Route as a faint gold-leaf inlay, drawn on with drawRange.
+  // Route: an old-map journey line. A flat ribbon follows the curve; its shader draws gold dashes
+  // inside a dark ink border, reveals it up to routeU, and on the travelled leg (segA..segB) turns
+  // the dashes bright and marches them toward the chosen kingdom (segDir).
   const curve = (() => {
     const n = route.match(/-?\d*\.?\d+/g).map(Number), path = new THREE.CurvePath(); let p = toWorld(n[0], n[1]);
     for (let i = 2; i + 5 < n.length; i += 6) { const e = toWorld(n[i + 4], n[i + 5]); path.add(new THREE.CubicBezierCurve3(p, toWorld(n[i], n[i + 1]), toWorld(n[i + 2], n[i + 3]), e)); p = e; }
     return path;
   })();
-  const routeGeo = new THREE.TubeGeometry(curve, 420, 0.01, 5, false);
-  const routeMesh = new THREE.Mesh(routeGeo, new THREE.MeshStandardMaterial({ color: 0x8a6a3e, metalness: 0.8, roughness: 0.45, transparent: true, opacity: 0.7 }));
-  routeMesh.position.y = 0.006; scene.add(routeMesh);
-  const routeTotal = routeGeo.index.count, routeState = { p: 0 };
-  const applyRoute = () => routeGeo.setDrawRange(0, Math.floor(routeTotal * routeState.p / 3) * 3);
+  const ROUTE_N = 900, ROUTE_W = 0.045, routeLen = curve.getLength();
+  const routeGeo = (() => {
+    const pos = new Float32Array((ROUTE_N + 1) * 6), uv = new Float32Array((ROUTE_N + 1) * 4), idx = [];
+    const pt = new THREE.Vector3(), tan = new THREE.Vector3();
+    for (let i = 0; i <= ROUTE_N; i++) {
+      const u = i / ROUTE_N; curve.getPointAt(u, pt); curve.getTangentAt(u, tan);
+      const sx = -tan.z, sz = tan.x, l = Math.hypot(sx, sz) || 1;
+      pos.set([pt.x + sx / l * ROUTE_W, 0, pt.z + sz / l * ROUTE_W, pt.x - sx / l * ROUTE_W, 0, pt.z - sz / l * ROUTE_W], i * 6);
+      uv.set([u * routeLen, 0, u * routeLen, 1], i * 4);
+      if (i < ROUTE_N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  })();
+  const routeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { routeU: { value: 0 }, segA: { value: -1 }, segB: { value: -1 }, segDir: { value: 1 }, time: { value: 0 }, gold: { value: new THREE.Color(0xd9a650) }, hot: { value: new THREE.Color(0xffe6a8) }, ink: { value: new THREE.Color(0x1a110a) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform float routeU, segA, segB, segDir, time; uniform vec3 gold, hot, ink; varying vec2 vUv;
+      void main() {
+        if (vUv.x > routeU) discard;
+        float x = abs(vUv.y * 2.0 - 1.0), aa = fwidth(vUv.x) * 6.0 + 0.02;
+        float seg = step(segA, vUv.x) * step(vUv.x, segB);
+        float d = fract(vUv.x / 0.16 - seg * segDir * time * 1.6);
+        float dash = smoothstep(0.0, aa, d) * (1.0 - smoothstep(0.55 - aa, 0.55, d));
+        float border = 1.0 - smoothstep(0.82, 1.0, x), core = 1.0 - smoothstep(0.38, 0.55, x);
+        vec3 fill = mix(gold * 0.85, hot * 1.35, seg);
+        vec3 c = mix(ink, fill, core * dash);
+        float a = border * mix(0.55, 0.95, core * dash) * mix(0.8, 1.0, seg);
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+  const routeMesh = new THREE.Mesh(routeGeo, routeMat);
+  routeMesh.position.y = 0.008; routeMesh.renderOrder = 2; routeMesh.frustumCulled = false; scene.add(routeMesh);
+  const routeState = { p: 0 };
+  const applyRoute = () => { routeMat.uniforms.routeU.value = routeState.p * routeLen; };
   applyRoute();
+  // Where each kingdom lies along the road (0..1), for the active leg and the lanterns.
+  const routeAt = (() => { const pts = Array.from({ length: 801 }, (_, i) => curve.getPointAt(i / 800)); return c => { let best = 0, bd = Infinity; pts.forEach((p, i) => { const dd = p.distanceToSquared(c); if (dd < bd) { bd = dd; best = i; } }); return best / 800; }; })();
 
   // Particles: one pool for embers and dust bursts (additive, colour fades with life).
   const POOL = phone ? 260 : 600;
@@ -286,6 +321,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       r.userData = { grow: 0, h, y0: 0, on: 0, hl: 0, top, rad, ev, lamp: new THREE.MeshStandardMaterial({ color: 0x140c06, emissive: st.lamp, emissiveIntensity: 0 }) };
       pg.add(r); risers.push(r); if (ev !== undefined) events.push(r); return r;
     };
+
     const ring = (r, y, n, m) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return new THREE.BoxGeometry(m, m * 1.2, m * 0.8).rotateY(-a + Math.PI / 2).translate(Math.cos(a) * r, y + m * 0.6, Math.sin(a) * r); });
     const rect = (w, dp, y, m) => { const out = [], nx = Math.max(2, Math.round(w / (m * 2.2))), nz = Math.max(2, Math.round(dp / (m * 2.2))); for (let i = 0; i <= nx; i++) { const x = -w / 2 + i * w / nx; out.push(box(m, m * 1.2, m, x, y + m * 0.6, -dp / 2), box(m, m * 1.2, m, x, y + m * 0.6, dp / 2)); } for (let j = 1; j < nz; j++) { const z = -dp / 2 + j * dp / nz; out.push(box(m, m * 1.2, m, -w / 2, y + m * 0.6, z), box(m, m * 1.2, m, w / 2, y + m * 0.6, z)); } return out; };
     const roofH = r => ({ spire: r * 5.2, spike: r * 3.2, dome: r * 2.2 }[st.roof2] || r * 2.8);
@@ -359,7 +395,21 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       }
     }
     events.forEach(r => r.traverse(o => { if (o.isMesh) o.userData.ev = r.userData.ev; }));
-    return { pg, risers, flags, events, top: (kTop + 0.1) * P };
+    // Painted palace: the built towers stay as invisible anchors (picking, event labels, focus ring)
+    // and a painting of the kingdom's palace stands on the map, rising up through it with the rest.
+    const art = palaceTex[d.theme];
+    if (!art) return { pg, risers, flags, events, top: (kTop + 0.1) * P };
+    const hidden = new THREE.MeshBasicMaterial({ visible: false });
+    pg.traverse(o => { if (o.isMesh) { o.material = hidden; o.castShadow = o.receiveShadow = false; } });
+    const PH = 1.3, img = art.image, aspect = img.width / img.height;
+    const painted = riser(0, 0, PH, PH, 0);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: art, transparent: true, alphaTest: 0.02, depthWrite: false }));
+    risers.unshift(risers.pop());
+    sprite.center.set(0.5, 0.035); sprite.scale.set(PH * aspect, PH, 1); sprite.renderOrder = 3; painted.add(sprite);
+    // Soft contact shadow where the painting meets the map.
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texDot, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }));
+    sh.position.y = 0.004; sh.renderOrder = 1; painted.add(sh);
+    return { pg, risers, flags, events, top: PH * 0.92 * P };
   }
 
   const clusters = new Map(), pickables = [];
@@ -376,15 +426,14 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   mark.position.y = 0.012; scene.add(mark);
 
-  // Small hinged markers carry the selection toward the chosen stop.
+  // An ember travels the lit leg of the road toward the chosen kingdom, again and again.
   const trail = new THREE.Group();
-  const trailGeometry = new THREE.BoxGeometry(0.36, 0.035, 0.25);
-  const trailMaterial = new THREE.MeshStandardMaterial({ color: 0x9f8052, metalness: 0.55, roughness: 0.5 });
-  const trailTiles = Array.from({ length: 5 }, () => {
-    const tile = new THREE.Mesh(trailGeometry, trailMaterial);
-    trail.add(tile);
-    return tile;
-  });
+  const trailGeometry = new THREE.SphereGeometry(0.02, 12, 8);
+  const trailMaterial = new THREE.MeshBasicMaterial({ color: 0xffe2a8, toneMapped: false });
+  const ember = new THREE.Mesh(trailGeometry, trailMaterial);
+  const emberGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: texDot, color: 0xffb35a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+  emberGlow.scale.setScalar(0.32); trail.add(ember, emberGlow);
+  const leg = { from: 0, to: 0 };
   trail.visible = false;
   scene.add(trail);
   const dayMark = new THREE.Mesh(
@@ -392,6 +441,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
   );
   dayMark.position.y = 0.025;
+  // Hidden: the painted palace marks the chosen kingdom; a ground ring would cut across its rock base.
+  dayMark.visible = false;
   scene.add(dayMark);
 
   // Camera rig: tweened target + spherical offset; arcs up between kingdoms; small pointer parallax.
@@ -516,21 +567,17 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
     gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
     gsap.to(courtState, { v: 0, duration: 0.3 });
-    if (!activeId) { gsap.killTweensOf(dayMark.material); dayMark.material.opacity = 0; trail.visible = false; aimShadow(null); moveRig(overview(), 1.6); return; }
+    if (!activeId) { gsap.killTweensOf(dayMark.material); dayMark.material.opacity = 0; trail.visible = false; routeMat.uniforms.segA.value = routeMat.uniforms.segB.value = -1; aimShadow(null); moveRig(overview(), 1.6); return; }
     const k = clusters.get(activeId); aimShadow(k.c);
     trail.visible = true;
     dayMark.position.set(k.c.x, 0.025, k.c.z);
     dayMark.material.color.set(k.d.accent);
     gsap.killTweensOf(dayMark.material);
     dayMark.material.opacity = 0;
-    const from = prev ? prev.c : new THREE.Vector3(k.c.x - 2.5, 0, k.c.z + 1);
-    trailTiles.forEach((tile, i) => {
-      gsap.killTweensOf(tile.rotation);
-      tile.position.lerpVectors(from, k.c, 0.35 + i * 0.1);
-      tile.position.y = 0.04;
-      tile.rotation.set(0, Math.atan2(k.c.x - from.x, k.c.z - from.z), 0);
-      gsap.fromTo(tile.rotation, { x: -Math.PI / 2 }, { x: 0, duration: 0.35, delay: i * 0.1, ease: 'power2.out' });
-    });
+    // The leg of road from the last kingdom (or a short run-in) lights up; the ember walks it.
+    const uTo = routeAt(k.c), uFrom = prev ? routeAt(prev.c) : Math.max(0, uTo - 0.12), lo = Math.min(uFrom, uTo), hi = Math.max(uFrom, uTo);
+    routeMat.uniforms.segA.value = lo * routeLen; routeMat.uniforms.segB.value = hi * routeLen; routeMat.uniforms.segDir.value = uTo >= uFrom ? 1 : -1;
+    const near = 0.5 * P / routeLen; leg.from = uFrom; leg.to = uTo + (uFrom < uTo ? -near : near);
     gsap.to(dayMark.material, { opacity: 0.9, duration: 0.3, delay: 0.55 });
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
@@ -641,7 +688,12 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   function loop() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    tableMat.userData.sea.value = t;
+    tableMat.userData.sea.value = t; routeMat.uniforms.time.value = t;
+    if (trail.visible) {
+      const f = (t * 0.4) % 1, u = leg.from + (leg.to - leg.from) * f; curve.getPointAt(Math.min(1, Math.max(0, u)), w3);
+      trail.position.set(w3.x, 0.04, w3.z); const fade = Math.min(1, f * 6, (1 - f) * 6);
+      trail.scale.setScalar(Math.max(0.001, fade)); emberGlow.material.opacity = 0.85 * fade * (0.85 + 0.15 * Math.sin(t * 9));
+    }
     parallax.cx += (parallax.x - parallax.cx) * Math.min(1, dt * 3); parallax.cy += (parallax.y - parallax.cy) * Math.min(1, dt * 3);
     const ze = 1 - Math.exp(-dt * 9); zoom.v += (zoom.to - zoom.v) * ze; pan.x += (pan.tx - pan.x) * ze; pan.z += (pan.tz - pan.z) * ze;
 
@@ -700,7 +752,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('pointerdown', dDown); canvas.removeEventListener('pointermove', dMove); canvas.removeEventListener('pointerup', dUp); canvas.removeEventListener('pointercancel', dUp);
       canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
-      trailTiles.forEach(tile => gsap.killTweensOf(tile.rotation)); gsap.killTweensOf(dayMark.material); trailGeometry.dispose(); trailMaterial.dispose(); dayMark.geometry.dispose(); dayMark.material.dispose(); rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
+      emberGlow.material.dispose(); routeMat.dispose(); routeGeo.dispose(); gsap.killTweensOf(dayMark.material); trailGeometry.dispose(); trailMaterial.dispose(); dayMark.geometry.dispose(); dayMark.material.dispose(); rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));
