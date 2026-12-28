@@ -4,14 +4,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import gsap from 'gsap';
 import Header from '../Header.jsx';
 import AtmosphereLayer from './AtmosphereLayer.jsx';
-import ClockworkMap from './ClockworkMap.jsx';
+import WarTable from './WarTable.jsx';
 import { CONQUEST_ROUTE_D, SCHEDULE_ASSETS, SCHEDULE_DAYS } from '../../data/schedule.js';
 import './schedule.css';
 
 const INTRO_KEY = 'aavahan-schedule-intro-v2';
 
-// 3D clockwork table needs WebGL2; `?webgl=off` forces the flat painted table.
-const canClockwork = (() => {
+// 3D war table needs WebGL2; `?webgl=off` forces the flat painted table.
+const canWarTable = (() => {
   if (new URLSearchParams(window.location.search).get('webgl') === 'off') return false;
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
@@ -40,10 +40,10 @@ export default function SchedulePage() {
   const decreeRef = useRef(null);
   const pinRefs = useRef({});
   const mapRef = useRef(null);
-  const [gl, setGl] = useState(canClockwork ? 'loading' : 'off');
+  const [gl, setGl] = useState(canWarTable ? 'loading' : 'off');
   const [fastBuild] = useState(introDone);
-  const clockwork = gl !== 'off' && !reduce;
-  const is3d = clockwork && gl === 'on';
+  const table3d = gl !== 'off' && !reduce;
+  const is3d = table3d && gl === 'on';
 
   const active = useMemo(() => SCHEDULE_DAYS.find(d => d.id === activeId) || null, [activeId]);
   const theme = active?.theme || 'default';
@@ -150,8 +150,8 @@ export default function SchedulePage() {
             <section className="sch-map-wrap" aria-label="The Painted Table">
               <div className="sch-table-edge">
                 <div className={`sch-map ${is3d ? 'is-3d' : ''}`} ref={mapRef} data-active={activeId || undefined}>
-                  {clockwork && (
-                    <ClockworkMap
+                  {table3d && (
+                    <WarTable
                       days={SCHEDULE_DAYS}
                       route={CONQUEST_ROUTE_D}
                       assets={SCHEDULE_ASSETS}
