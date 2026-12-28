@@ -620,15 +620,19 @@
   .ra-product-trigger {
     inset: auto;
     left: 8%;
-    bottom: 8%;
+    bottom: 9%;
     width: 84%;
     height: auto;
     aspect-ratio: 1755 / 2194;
     margin: 0;
   }
 
+  .ra-shirt--back img {
+    transform: translateY(-19.5%) scale(.94);
+  }
+
   .ra-product-shadow {
-    bottom: 31%;
+    bottom: 32%;
     width: 38%;
   }
 
