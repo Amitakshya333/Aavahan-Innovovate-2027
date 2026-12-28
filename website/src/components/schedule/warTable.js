@@ -27,7 +27,6 @@ const STYLES = {
   crimson: { stone: 0xa05a48, roof: 0xb98d48, roof2: 'cone', lamp: 0xffb060, metal: true },
 };
 // Candles painted in the table's corners (map %), so their light can flicker.
-const CANDLES = [[12.5, 13.9], [86.3, 13.2], [9.2, 82.6], [89.7, 81.3]];
 
 function hours(time) {
   const t = [...time.matchAll(/(\d+):(\d+)\s*(AM|PM)/g)].map(([, h, m, ap]) => (+h % 12) + (ap === 'PM' ? 12 : 0) + +m / 60);
@@ -107,6 +106,63 @@ function triplanar(mat, tex, scale, bump = 0.9) {
 }
 
 
+// The painting is a photo of a framed table on a dark floor. Only the map inside the carved frame is
+// used: the board runs it out endlessly (mirrored at the frame line, see endlessMap) and overlays fade
+// out before the frame, so there is no square edge, frame or corner candles.
+// Inner edge of the frame in image UV (x from left, y from top), measured on painted-table.webp.
+const MAP_EDGE = { x0: 0.142, x1: 0.858, y0: 0.168, y1: 0.795 };
+const MAP_LO = [MAP_EDGE.x0, 1 - MAP_EDGE.y1], MAP_HI = [MAP_EDGE.x1, 1 - MAP_EDGE.y0]; // in plane UV (v up)
+
+// Board material: the map region repeats outward as mirror images, so every seam joins up, and the
+// copies darken with distance so the real map stays the bright centre and the far reaches sink into BG.
+function endlessMap(mat, w, h, bg) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.bgTone = { value: new THREE.Color(bg) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 bgTone;
+const vec2 mapLo = vec2(${MAP_LO[0]}, ${MAP_LO[1]}), mapHi = vec2(${MAP_HI[0]}, ${MAP_HI[1]});
+const vec2 board = vec2(${w.toFixed(1)}, ${h.toFixed(1)});
+// World distance from the real map region (0 inside it).
+float mapOut(vec2 uv) { return length(max(max(mapLo - uv, uv - mapHi), 0.0) * board); }`)
+      .replace('#include <map_fragment>', `
+  vec2 mt = (vMapUv - mapLo) / (mapHi - mapLo);
+  mt = 1.0 - abs(mod(mt, 2.0) - 1.0);
+  // Gradients from the unfolded UV: no mip seams along the mirror lines.
+  vec4 sampledDiffuseColor = textureGrad(map, mapLo + mt * (mapHi - mapLo), dFdx(vMapUv), dFdy(vMapUv));
+  diffuseColor *= sampledDiffuseColor;`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+{ float d = mapOut(vMapUv);
+  gl_FragColor.rgb *= mix(1.0, 0.62, smoothstep(0.0, 2.5, d));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, bgTone, smoothstep(6.0, 26.0, d)); }`);
+  };
+  mat.customProgramCacheKey = () => 'endless-map';
+  return mat;
+}
+function edgeFade(mat, to) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.fadeTo = { value: new THREE.Color(to) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 fadeTo;
+float mapEdge(vec2 uv) {
+  vec2 p = vec2(uv.x, 1.0 - uv.y);
+  vec2 lo = vec2(${MAP_EDGE.x0}, ${MAP_EDGE.y0}), hi = vec2(${MAP_EDGE.x1}, ${MAP_EDGE.y1});
+  vec2 c = (lo + hi) * 0.5, h = (hi - lo) * 0.5 - 0.06;
+  vec2 q = max(abs(p - c) - h, 0.0) * vec2(1.0, 0.5625);
+  // Rounded, uneven falloff so the glow overlay never reaches the frame.
+  float wob = 0.012 * sin(p.x * 23.0 + p.y * 9.0) + 0.009 * sin(p.y * 31.0 - p.x * 13.0) + 0.005 * sin((p.x + p.y) * 71.0);
+  float e = smoothstep(0.0, 0.075, length(q) + wob);
+  return 1.0 - e * e * (3.0 - 2.0 * e);
+}`)
+      // Before tone mapping and colour-space output, so the fade meets the floor colour exactly.
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+gl_FragColor.rgb = mix(fadeTo, gl_FragColor.rgb, mapEdge(vMapUv));`);
+  };
+  mat.customProgramCacheKey = () => `edge-${to}`;
+  return mat;
+}
+
 export async function createWarTable(canvas, { days, route, assets, phone }) {
   const rnd = seeded(2027);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
@@ -117,8 +173,6 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(BG, 20, 42);
-  let fogMix = 0;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = env; scene.environmentIntensity = 0.3;
@@ -141,15 +195,18 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   // Board: painted table, a shadow catcher on top, dark floor below. Palaces rise up through it.
   const TABLE = phone ? 0.8 : 1.05;
-  const tableMat = new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false });
+  const tableMat = endlessMap(new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false }), W, H, BG);
   tableMat.color.setScalar(TABLE);
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(W, H), tableMat);
+  // One big board; its UVs run past 0..1 at the painting's scale so the shader can mirror the map outward.
+  const BOARD = 160, boardGeo = new THREE.PlaneGeometry(BOARD, BOARD), bp = boardGeo.attributes.position, buv = boardGeo.attributes.uv;
+  for (let i = 0; i < bp.count; i++) buv.setXY(i, bp.getX(i) / W + 0.5, bp.getY(i) / H + 0.5);
+  const table = new THREE.Mesh(boardGeo, tableMat);
   table.rotation.x = -Math.PI / 2; scene.add(table);
-  const litMat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  if (litTex) { const lit = new THREE.Mesh(table.geometry, litMat); lit.rotation.x = -Math.PI / 2; lit.position.y = 0.002; scene.add(lit); }
+  const litMat = edgeFade(new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 0x000000);
+  if (litTex) { const lit = new THREE.Mesh(new THREE.PlaneGeometry(W, H), litMat); lit.rotation.x = -Math.PI / 2; lit.position.y = 0.002; scene.add(lit); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShadowMaterial({ opacity: 0.55 }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.004; shadow.receiveShadow = true; scene.add(shadow);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: BG, fog: true }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ color: BG }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -3; scene.add(floor);
 
   scene.add(new THREE.HemisphereLight(0xffe2b8, 0x1a120c, 0.35));
@@ -167,13 +224,6 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     Object.assign(key.shadow.camera, { left: -b, right: b, top: c ? b : 6, bottom: c ? -b : -6 }); key.shadow.camera.updateProjectionMatrix();
   };
 
-  // Candles: a flickering light and halo over each painted flame.
-  const candles = CANDLES.map(([x, y], i) => {
-    const p = toWorld(x, y), light = new THREE.PointLight(0xff9c4a, 3, 6, 1.6); light.position.set(p.x, 0.7, p.z); scene.add(light);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texDot, color: 0xffa45a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55, fog: false }));
-    halo.position.set(p.x, 0.05, p.z); halo.scale.setScalar(0.9); scene.add(halo);
-    return { light, halo, seed: i * 1.7 };
-  });
 
   // Route as a faint gold-leaf inlay, drawn on with drawRange.
   const curve = (() => {
@@ -611,13 +661,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       pCol[j] = pBase[j] * a; pCol[j + 1] = pBase[j + 1] * a; pCol[j + 2] = pBase[j + 2] * a;
     }
     pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
-    candles.forEach(c => { const f = 0.75 + 0.25 * Math.sin(t * 9 + c.seed) * Math.sin(t * 5.3 + c.seed * 2) + 0.08 * Math.sin(t * 23 + c.seed); c.light.intensity = 3 * f; c.halo.material.opacity = 0.45 * f; });
 
     if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
     applyInset(); placeCamera();
-    // Palace view: fog closes in just behind the palace so the far table edge melts into the dark.
-    { const d = rig.dist * zoom.v, f = activeId ? 1 : 0; fogMix += (f - fogMix) * Math.min(1, dt * 2);
-      scene.fog.near = 20 + (d + 0.3 - 20) * fogMix; scene.fog.far = 42 + (d + 1.7 - 42) * fogMix; }
     if (shake > 0.01) { camera.position.y += (rnd() - 0.5) * shake * 0.012; camera.position.x += (rnd() - 0.5) * shake * 0.008; }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();

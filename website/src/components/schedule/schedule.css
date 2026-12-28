@@ -337,6 +337,11 @@
 }
 .sch-pin.subdued { opacity: 0.5; filter: saturate(0.6) brightness(0.8); }
 .sch-pin:hover, .sch-pin:focus-visible, .sch-pin.active { opacity: 1; filter: none; z-index: 9; }
+/* Palace view: other kingdoms step back so their pins and labels do not sit over the open palace. */
+.sch-stage.is-open .sch-pin.subdued { opacity: 0.3; }
+.sch-stage.is-open .sch-pin.subdued .sch-pin-label { opacity: 0; transition: opacity .3s ease; }
+.sch-stage.is-open .sch-pin.subdued:hover, .sch-stage.is-open .sch-pin.subdued:focus-visible { opacity: 1; }
+.sch-stage.is-open .sch-pin.subdued:hover .sch-pin-label, .sch-stage.is-open .sch-pin.subdued:focus-visible .sch-pin-label { opacity: 1; }
 .sch-pin:focus-visible { outline: 1px solid var(--gold); outline-offset: 5px; }
 .sch-pin-emblem {
   position: relative;
