@@ -1,13 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * WebGL war table behind the HTML pins. Pins stay real buttons; each frame the
  * scene tells us where their kingdom sits on screen and we move them there.
  * Calls onFail() if WebGL or the textures cannot load, so the flat table stays.
  * focusEvent links a tower to an event; tagRef is the label that floats above it.
+ * Wheel / pinch / the zoom buttons zoom; inset keeps the scene clear of page UI.
  */
-export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick }) {
-  const canvas = useRef(null), map = useRef(null), cbs = useRef({});
+export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, inset, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick }) {
+  const canvas = useRef(null), map = useRef(null), cbs = useRef({}), [ready, setReady] = useState(false);
   cbs.current = { onReady, onFail, onPick, onHover, onEventHover, onEventPick };
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
             if (at) { tag.style.left = `${Math.min(88, Math.max(12, at.x)).toFixed(2)}%`; tag.style.top = `${Math.max(24, at.y).toFixed(2)}%`; }
           }
         });
-        cbs.current.onReady?.();
+        setReady(true); cbs.current.onReady?.();
       })
       .catch(err => { if (!gone) { console.warn('War table 3D off:', err); cbs.current.onFail?.(); } });
     return () => {
@@ -49,11 +50,32 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ready = !!map.current;
   useEffect(() => { if (built) map.current?.build(fastBuild); }, [built, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { map.current?.setActive(activeId); }, [activeId, ready]);
   useEffect(() => { map.current?.setHover(hoverId); }, [hoverId, ready]);
   useEffect(() => { map.current?.setFocusEvent(focusEvent); }, [focusEvent, ready]);
 
-  return <canvas ref={canvas} className="sch-gl" aria-hidden="true" />;
+  useEffect(() => { map.current?.setInset(inset); }, [inset?.top, inset?.right, inset?.bottom, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ready) return;
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (e.key === '+' || e.key === '=') map.current?.zoomBy(0.8);
+      else if (e.key === '-' || e.key === '_') map.current?.zoomBy(1.25);
+      else if (e.key === '0') map.current?.resetZoom();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ready]);
+
+  return <>
+    <canvas ref={canvas} className="sch-gl" aria-hidden="true" />
+    {ready && (
+      <div className="sch-zoom" role="group" aria-label="Map zoom">
+        <button onClick={() => map.current?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button onClick={() => map.current?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <button onClick={() => map.current?.resetZoom()} aria-label="Reset zoom" title="Reset (0)" className="sch-zoom-reset">⤢</button>
+      </div>
+    )}
+  </>;
 }

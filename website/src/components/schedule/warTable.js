@@ -142,6 +142,21 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const TABLE = phone ? 0.8 : 1.05;
   const tableMat = new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false });
   tableMat.color.setScalar(TABLE);
+  // Fine paint-and-wood grain tiled over the painting: invisible from afar (mipmaps average it),
+  // it adds real high-frequency detail when zoomed in so the table never looks smeared.
+  const texGrain = canvasTexture(512, (g, s) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2600; i++) { const y = rnd() * s, l = 20 + rnd() * 120, v = 110 + rnd() * 40 | 0; g.strokeStyle = `rgba(${v},${v},${v},0.35)`; g.lineWidth = 0.6 + rnd(); g.beginPath(); g.moveTo(rnd() * s, y); g.lineTo(rnd() * s + l, y + (rnd() - 0.5) * 3); g.stroke(); }
+    for (let i = 0; i < 50000; i++) { const v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${0.05 + rnd() * 0.08})`; g.fillRect(rnd() * s, rnd() * s, 1, 1); }
+  }, false);
+  texGrain.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tableMat.onBeforeCompile = sh => {
+    sh.uniforms.tGrain = { value: texGrain };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrain;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.rgb *= 0.86 + 0.28 * texture2D(tGrain, vMapUv * vec2(48.0, 27.0)).r;\n#endif');
+  };
+  tableMat.customProgramCacheKey = () => 'table-grain';
   const table = new THREE.Mesh(new THREE.PlaneGeometry(W, H), tableMat);
   table.rotation.x = -Math.PI / 2; scene.add(table);
   const litMat = new THREE.MeshBasicMaterial({ map: litTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
@@ -157,7 +172,14 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const key = new THREE.DirectionalLight(0xffd59a, 2);
   key.position.set(-6, 10, -5); key.castShadow = !phone;
   key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 1, far: 30 });
-  key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; scene.add(key);
+  key.shadow.bias = -0.0006; key.shadow.normalBias = 0.02; scene.add(key); scene.add(key.target);
+  const KEY_OFFSET = new THREE.Vector3(-6, 10, -5);
+  // Wide shadow frustum for the whole table, tight (4x sharper) around the raised palace.
+  const aimShadow = c => {
+    const b = c ? 2.6 : 9;
+    key.target.position.set(c ? c.x : 0, 0, c ? c.z : 0); key.position.copy(key.target.position).add(KEY_OFFSET);
+    Object.assign(key.shadow.camera, { left: -b, right: b, top: c ? b : 6, bottom: c ? -b : -6 }); key.shadow.camera.updateProjectionMatrix();
+  };
 
   // Candles: a flickering light and halo over each painted flame.
   const candles = CANDLES.map(([x, y], i) => {
@@ -325,7 +347,10 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const zoom = { v: 1, to: 1 }, pan = { x: 0, z: 0, tx: 0, tz: 0 };
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
   function zoomAt(f, nx = 0, ny = 0) {
-    const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(ZOOM_IN, old * f));
+    // Closest zoom keeps each texel of the painting within ~2.2 screen pixels (no blur).
+    const texel = (tableTex.image?.width || 1280) / W, dMin = (renderer.domElement.height / 2) / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * texel * 2.2);
+    const floor = Math.min(1, Math.max(ZOOM_IN, dMin / rig.dist));
+    const old = zoom.to, next = Math.min(ZOOM_OUT, Math.max(floor, old * f));
     if (Math.abs(next - old) < 1e-4) return false;
     plane.constant = -rig.ty; ndc.set(nx, ny); ray.setFromCamera(ndc, camera);
     if (ray.ray.intersectPlane(plane, hitP)) {
@@ -337,6 +362,16 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     zoom.to = next; return true;
   }
   const resetZoom = () => { zoom.to = 1; pan.tx = pan.tz = 0; };
+  // Screen insets (px) covered by page UI; the view shifts so the scene centres in what is left.
+  const inset = { top: 0, right: 0, bottom: 0 };
+  let insetTween;
+  const setInset = (to = {}) => { insetTween?.kill(); insetTween = gsap.to(inset, { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0, duration: 0.9, ease: 'power3.inOut' }); };
+  const applyInset = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    const ox = inset.right / 2, oy = (inset.bottom - inset.top) / 2;
+    if (Math.abs(ox) + Math.abs(oy) < 0.5) { if (camera.view?.enabled) camera.clearViewOffset(); return; }
+    camera.setViewOffset(w, h, ox, oy, w, h);
+  };
   const placeCamera = () => {
     const ov = !activeId, px = parallax.cx * (ov ? 0.35 : 0.12), py = parallax.cy * (ov ? 0.2 : 0.08), sy = Math.cos(rig.tilt), sh = Math.sin(rig.tilt);
     const d = rig.dist * zoom.v, tx = rig.tx + pan.x, tz = rig.tz + pan.z;
@@ -383,8 +418,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
     gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
     gsap.to(courtState, { v: 0, duration: 0.3 });
-    if (!activeId) { moveRig(overview(), 1.6); return; }
-    const k = clusters.get(activeId);
+    if (!activeId) { aimShadow(null); moveRig(overview(), 1.6); return; }
+    const k = clusters.get(activeId); aimShadow(k.c);
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
     raise(k, prev ? 0.9 : 0.5);
@@ -493,7 +528,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     candles.forEach(c => { const f = 0.75 + 0.25 * Math.sin(t * 9 + c.seed) * Math.sin(t * 5.3 + c.seed * 2) + 0.08 * Math.sin(t * 23 + c.seed); c.light.intensity = 3 * f; c.halo.material.opacity = 0.45 * f; });
 
     if (activeId && !rigTween?.isActive()) rig.yaw += Math.sin(t * 0.25) * dt * 0.012;
-    placeCamera();
+    applyInset(); placeCamera();
     if (shake > 0.01) { camera.position.y += (rnd() - 0.5) * shake * 0.012; camera.position.x += (rnd() - 0.5) * shake * 0.008; }
     if (composer) composer.render(dt); else renderer.render(scene, camera);
     camera.updateMatrixWorld();
@@ -505,7 +540,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   io.observe(canvas); document.addEventListener('visibilitychange', run); run();
 
   return {
-    build, setActive, setHover, setFocusEvent, project, projectEvent, resetZoom,
+    build, setActive, setHover, setFocusEvent, project, projectEvent, resetZoom, setInset,
     zoomBy(f) { zoomAt(f); },
     onFrame(cb) { frameCb = cb; lastCam = ''; },
     onPick(cb) { onPick = cb; }, onHover(cb) { onHover = cb; },
@@ -514,11 +549,11 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel);
       canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
-      rigTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
+      rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
       scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
       clusters.forEach(k => k.risers.forEach(r => r.userData.lamp.dispose()));
-      [tableTex, litTex, env, texStone, texRoof, texDot].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
+      [tableTex, litTex, env, texStone, texRoof, texDot, texGrain].forEach(x => x?.dispose()); pmrem.dispose(); composer?.dispose(); renderer.dispose();
     },
   };
 }

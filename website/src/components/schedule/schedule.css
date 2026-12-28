@@ -222,6 +222,31 @@
   font: 500 0.66rem/1 'Cinzel', Georgia, serif; letter-spacing: 0.1em;
 }
 
+/* Zoom controls (3D only). */
+.sch-zoom {
+  position: absolute; right: 14px; top: 50%; z-index: 12; transform: translateY(-50%);
+  display: flex; flex-direction: column;
+  background: rgba(11, 12, 14, 0.72);
+  border: 1px solid rgba(196, 164, 106, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: right .7s cubic-bezier(.22, 1, .36, 1);
+}
+.sch-zoom button {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  background: none; border: 0; cursor: pointer;
+  color: var(--gold); font: 400 1.15rem/1 Georgia, serif;
+  transition: background .2s ease, color .2s ease;
+}
+.sch-zoom button + button { border-top: 1px solid rgba(196, 164, 106, 0.18); }
+.sch-zoom button:hover { background: rgba(196, 164, 106, 0.12); color: var(--ivory); }
+.sch-zoom button:focus-visible { outline: 1px solid var(--gold); outline-offset: -2px; }
+.sch-zoom .sch-zoom-reset { font-size: 0.95rem; }
+@media (max-width: 599px) {
+  .sch-zoom { right: 8px; }
+  .sch-zoom button { width: 28px; height: 28px; font-size: 1rem; }
+}
+
 /* Name tag floating over the tower of the focused event. */
 .sch-tower-tag {
   position: absolute; z-index: 11; pointer-events: none;
