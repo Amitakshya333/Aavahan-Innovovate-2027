@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" role="img" aria-label="Portrait placeholder">
+  <defs>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#363027"/>
+      <stop offset="1" stop-color="#111216"/>
+    </linearGradient>
+    <radialGradient id="light" cx="50%" cy="28%" r="70%">
+      <stop offset="0" stop-color="#b49155" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#b49155" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#stone)"/>
+  <rect width="600" height="800" fill="url(#light)"/>
+  <circle cx="300" cy="270" r="108" fill="#92764c" fill-opacity=".72"/>
+  <path d="M92 800c15-186 93-294 208-294s193 108 208 294" fill="#766044" fill-opacity=".76"/>
+  <path d="M92 800c15-186 93-294 208-294s193 108 208 294" fill="none" stroke="#d1b478" stroke-opacity=".32" stroke-width="5"/>
+</svg>
