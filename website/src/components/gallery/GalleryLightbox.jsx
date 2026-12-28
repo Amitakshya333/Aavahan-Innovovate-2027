@@ -12,6 +12,7 @@ export default function GalleryLightbox({ photos, index, onClose, onNavigate }) 
   const closeBtnRef = useRef(null);
   const triggerRef = useRef(null);
   const touchStartRef = useRef(null);
+  const touchStartYRef = useRef(null);
   const isOpen = index !== null && index >= 0 && index < photos.length;
   const photo = isOpen ? photos[index] : null;
 
@@ -21,10 +22,39 @@ export default function GalleryLightbox({ photos, index, onClose, onNavigate }) 
     document.documentElement.classList.add('fa-lb-open');
     closeBtnRef.current?.focus({ preventScroll: true });
 
+    const getFocusable = () => {
+      const el = document.querySelector('.fa-lightbox');
+      if (!el) return [];
+      return Array.from(el.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+        .filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
+    };
+
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowRight') onNavigate((index + 1) % photos.length);
-      else if (e.key === 'ArrowLeft') onNavigate((index - 1 + photos.length) % photos.length);
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        onNavigate((index + 1) % photos.length);
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        onNavigate((index - 1 + photos.length) % photos.length);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -42,11 +72,16 @@ export default function GalleryLightbox({ photos, index, onClose, onNavigate }) 
 
   const onTouchStart = (e) => {
     touchStartRef.current = e.touches[0]?.clientX ?? null;
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
   };
   const onTouchEnd = (e) => {
     if (touchStartRef.current === null) return;
     const dx = (e.changedTouches[0]?.clientX ?? 0) - touchStartRef.current;
+    const dy = (e.changedTouches[0]?.clientY ?? 0) - touchStartYRef.current;
     touchStartRef.current = null;
+    touchStartYRef.current = null;
+    const absDy = Math.abs(dy);
+    if (absDy > Math.abs(dx)) return; // Ignore vertical scrolls with touchguard
     if (Math.abs(dx) > 48) {
       onNavigate(dx < 0 ? (index + 1) % photos.length : (index - 1 + photos.length) % photos.length);
     }
