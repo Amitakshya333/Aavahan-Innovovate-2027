@@ -106,67 +106,51 @@ function triplanar(mat, tex, scale, bump = 0.9) {
 }
 
 
-// The painting is a photo of a framed table on a dark floor. Only the map inside the carved frame is
-// used: the board surrounds it with an endless sea (see endlessMap) and overlays fade out before the
-// frame, so there is no square edge, frame or corner candles.
-// Inner edge of the frame in image UV (x from left, y from top), measured on painted-table.webp.
-const MAP_EDGE = { x0: 0.142, x1: 0.858, y0: 0.168, y1: 0.795 };
-const MAP_LO = [MAP_EDGE.x0, 1 - MAP_EDGE.y1], MAP_HI = [MAP_EDGE.x1, 1 - MAP_EDGE.y0]; // in plane UV (v up)
+// The painting is a top-down map of one continent in a dark sea that reaches every edge of the image.
+// The board sets it in an endless sea of the same colour (see endlessMap), so the map has no edge.
+const MAP_EDGE = { x0: 0, x1: 1, y0: 0, y1: 1 }; // glow overlay fades out inside these image bounds
+// Average linear sea colour along the painting's border, so the generated sea meets it seamlessly.
+const SEA = [0.0044, 0.0157, 0.0229];
 
-// Board material: the painted map shows once, its edge breaks into a ragged coastline, and an endless
-// dark sea runs out from it, with faint wind-rose lines like an old sea chart and a slow swell.
-// The far sea sinks into BG so the board has no edge. mat.userData.sea.value is the clock.
-function endlessMap(mat, w, h, bg) {
+// Board material: the painting in the middle, its border dissolving over a band into an endless,
+// slowly moving sea of the same colour; the far sea sinks into BG. mat.userData.sea.value is the clock.
+function endlessMap(mat, w, h, bg, tint = 1) {
   const sea = { value: 0 }; mat.userData.sea = sea;
+  const c = SEA.map(v => (v * tint).toFixed(5)).join(', ');
   mat.onBeforeCompile = sh => {
     sh.uniforms.bgTone = { value: new THREE.Color(bg) }; sh.uniforms.seaTime = sea;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 bgTone;
 uniform float seaTime;
-const vec2 mapLo = vec2(${MAP_LO[0]}, ${MAP_LO[1]}), mapHi = vec2(${MAP_HI[0]}, ${MAP_HI[1]});
 const vec2 board = vec2(${w.toFixed(1)}, ${h.toFixed(1)});
+const vec3 seaBase = vec3(${c});
 float hash2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + 1.0), f.x), f.y);
 }
-float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
-// Thin lines radiating from a wind rose at c, in world units.
-float rose(vec2 p, vec2 c, float width) {
-  vec2 q = p - c; float r = length(q), a = atan(q.y, q.x);
-  float k = abs(fract(a * 16.0 / PI + 0.5) - 0.5) * (PI / 16.0) * r;
-  return (1.0 - smoothstep(0.0, width, k)) * smoothstep(0.3, 1.2, r);
-}`)
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }`)
       .replace('#include <map_fragment>', `
-  vec4 sampledDiffuseColor = texture2D(map, clamp(vMapUv, mapLo, mapHi));
+  vec4 sampledDiffuseColor = texture2D(map, clamp(vMapUv, 0.0, 1.0));
   diffuseColor *= sampledDiffuseColor;`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
 {
   vec2 p = (vMapUv - 0.5) * board;                                   // world x, -z
-  vec2 lo = (mapLo - 0.5) * board + 0.25, hi = (mapHi - 0.5) * board - 0.25;
-  vec2 dd = max(lo - p, p - hi);
+  vec2 dd = abs(p) - board * 0.5;
   float out_ = length(max(dd, 0.0)), sd = out_ + min(max(dd.x, dd.y), 0.0); // signed: negative inside
-  // Ragged coastline: the map dissolves into water over a noisy band.
-  float n = fbm(p * 0.9) - 0.5, n2 = fbm(p * 3.1 + 7.0) - 0.5;
-  float coast = sd + n * 0.55 + n2 * 0.18;
-  float land = 1.0 - smoothstep(-0.05, 0.12, coast);
-  // Sea: deep ink teal, a slow swell and a fine shimmer.
+  // Sea: the painting's own colour with a slow swell and a faint shimmer.
   float swell = fbm(p * 0.45 + vec2(seaTime * 0.025, seaTime * 0.012));
   float ripple = fbm(p * 2.6 - vec2(seaTime * 0.06, -seaTime * 0.04));
-  vec3 deep = vec3(0.011, 0.027, 0.034), crest = vec3(0.04, 0.078, 0.084);
-  vec3 seaCol = mix(deep, crest, smoothstep(0.35, 0.8, swell)) + vec3(0.05, 0.07, 0.066) * pow(ripple, 3.0);
-  // Old-chart wind roses: one on the map centre, others out at sea.
-  float lines = max(rose(p, vec2(0.0), 0.012), max(max(rose(p, vec2(-11.5, 1.5), 0.01), rose(p, vec2(11.5, -1.5), 0.01)), max(rose(p, vec2(2.0, 7.5), 0.01), rose(p, vec2(-2.0, -7.5), 0.01))));
-  seaCol += vec3(0.11, 0.08, 0.035) * lines * 0.6;
-  // Shallows: lighter water and a faint gilt shoreline just off the land.
-  float shore = smoothstep(0.5, 0.0, abs(coast - 0.12));
-  seaCol = mix(seaCol, vec3(0.055, 0.095, 0.09), smoothstep(0.7, 0.0, coast) * 0.6) + vec3(0.16, 0.115, 0.05) * shore * 0.35;
-  gl_FragColor.rgb = mix(seaCol, gl_FragColor.rgb, land);
+  vec3 seaCol = seaBase * (0.75 + 0.6 * swell) + seaBase * 1.6 * pow(ripple, 4.0);
+  // The painting's border dissolves into that sea over a ragged band, so no straight edge shows.
+  float n = fbm(p * 0.8) - 0.5;
+  float inside = 1.0 - smoothstep(-1.1, -0.05, sd + n * 0.35);
+  gl_FragColor.rgb = mix(seaCol, gl_FragColor.rgb, inside);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, bgTone, smoothstep(8.0, 28.0, out_));
 }`);
   };
-  mat.customProgramCacheKey = () => 'endless-sea';
+  mat.customProgramCacheKey = () => 'endless-sea-2';
   return mat;
 }
 function edgeFade(mat, to) {
@@ -177,7 +161,7 @@ function edgeFade(mat, to) {
 uniform vec3 fadeTo;
 float mapEdge(vec2 uv) {
   vec2 p = vec2(uv.x, 1.0 - uv.y);
-  vec2 lo = vec2(${MAP_EDGE.x0}, ${MAP_EDGE.y0}), hi = vec2(${MAP_EDGE.x1}, ${MAP_EDGE.y1});
+  vec2 lo = vec2(${MAP_EDGE.x0.toFixed(3)}, ${MAP_EDGE.y0.toFixed(3)}), hi = vec2(${MAP_EDGE.x1.toFixed(3)}, ${MAP_EDGE.y1.toFixed(3)});
   vec2 c = (lo + hi) * 0.5, h = (hi - lo) * 0.5 - 0.06;
   vec2 q = max(abs(p - c) - h, 0.0) * vec2(1.0, 0.5625);
   // Rounded, uneven falloff so the glow overlay never reaches the frame.
@@ -225,7 +209,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   // Board: painted table, a shadow catcher on top, dark floor below. Palaces rise up through it.
   const TABLE = phone ? 0.8 : 1.05;
-  const tableMat = endlessMap(new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false }), W, H, BG);
+  const tableMat = endlessMap(new THREE.MeshBasicMaterial({ map: tableTex, toneMapped: false }), W, H, BG, TABLE);
   tableMat.color.setScalar(TABLE);
   // One big board; its UVs run past 0..1 at the painting's scale so the shader can draw sea beyond the map.
   const BOARD = 160, boardGeo = new THREE.PlaneGeometry(BOARD, BOARD), bp = boardGeo.attributes.position, buv = boardGeo.attributes.uv;

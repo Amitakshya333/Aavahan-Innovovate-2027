@@ -22,7 +22,7 @@ export const SCHEDULE_DAYS = [
     accent: '#B8C7D1',
     accentSoft: 'rgba(184, 199, 209, 0.12)',
     sigil: '/schedule/sigils/stark.webp',
-    pin: { x: 24, y: 27 },
+    pin: { x: 22, y: 25 },
     atmosphereLabel: 'Ice blue, snow and cold mist',
     motto: 'The banners rise beyond the frost.',
     events: [
@@ -43,7 +43,7 @@ export const SCHEDULE_DAYS = [
     accent: '#9C4A42',
     accentSoft: 'rgba(156, 74, 66, 0.12)',
     sigil: '/schedule/sigils/targaryen.webp',
-    pin: { x: 64, y: 31 },
+    pin: { x: 80, y: 23 },
     atmosphereLabel: 'Fire orange, volcanic embers and smoke',
     motto: 'Code, craft and steel forged in fire.',
     events: [
@@ -66,7 +66,7 @@ export const SCHEDULE_DAYS = [
     accent: '#A8B8C8',
     accentSoft: 'rgba(168, 184, 200, 0.12)',
     sigil: '/schedule/sigils/arryn.webp',
-    pin: { x: 47, y: 22 },
+    pin: { x: 50, y: 27 },
     atmosphereLabel: 'Silver, mountain clouds and mist',
     motto: 'Precision tested high above the peaks.',
     events: [
@@ -89,7 +89,7 @@ export const SCHEDULE_DAYS = [
     accent: '#8F9A6B',
     accentSoft: 'rgba(143, 154, 107, 0.12)',
     sigil: '/schedule/sigils/tyrell.webp',
-    pin: { x: 30, y: 72 },
+    pin: { x: 31, y: 65 },
     atmosphereLabel: 'Emerald green and floating golden leaves',
     motto: 'A calm respite before the final clash.',
     restDay: true,
@@ -107,7 +107,7 @@ export const SCHEDULE_DAYS = [
     accent: '#C4A46A',
     accentSoft: 'rgba(196, 164, 106, 0.14)',
     sigil: '/schedule/sigils/lannister.webp',
-    pin: { x: 22, y: 50 },
+    pin: { x: 14, y: 40 },
     atmosphereLabel: 'Royal gold and warm metallic lighting',
     motto: 'Innovation by day, golden revelry by night.',
     events: [
@@ -130,7 +130,7 @@ export const SCHEDULE_DAYS = [
     accent: '#A67C4A',
     accentSoft: 'rgba(166, 124, 74, 0.12)',
     sigil: '/schedule/sigils/baratheon.webp',
-    pin: { x: 60, y: 62 },
+    pin: { x: 59.5, y: 68.5 },
     atmosphereLabel: 'Crimson red, fire and golden particles',
     motto: 'The grand finale claims the crown.',
     events: [
@@ -145,7 +145,7 @@ export const SCHEDULE_DAYS = [
 
 // Engraved campaign route through the six strongholds (100x100 map space)
 export const CONQUEST_ROUTE_D =
-  'M 24 27 C 30 22, 36 29, 42 24 C 45 21, 46 22, 47 22 C 53 19, 59 26, 64 31 C 68 39, 64 48, 62 55 C 61 59, 60 61, 60 62 C 54 69, 44 74, 36 73 C 33 73, 31 72, 30 72 C 25 67, 22 59, 22 50';
+  'M 22 25 C 30 28, 40 30, 50 27 C 58 24, 68 27, 80 23 C 82 34, 70 42, 66 52 C 63 58, 61 63, 59.5 68.5 C 52 72, 40 70, 31 65 C 24 60, 17 50, 14 40';
 
 
 
