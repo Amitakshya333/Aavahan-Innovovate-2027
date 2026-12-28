@@ -212,7 +212,6 @@ export default function RoyalArmoury() {
                 ))}
                 <span className="ra-view-hint">Select a view · Click the garment to enlarge</span>
               </div>
-              <p className="ra-stage-mark" aria-hidden="true">ROYAL COLLECTION <span>·</span> 001</p>
             </div>
           </div>
 

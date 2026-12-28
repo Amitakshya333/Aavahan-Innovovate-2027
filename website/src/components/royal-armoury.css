@@ -275,21 +275,6 @@
   transform-origin: center;
 }
 
-.ra-stage-mark {
-  flex: 0 0 auto;
-  margin: 0 8px 0 0;
-  color: rgb(234 211 155 / 78%);
-  font: 400 .62rem/1.4 var(--title);
-  letter-spacing: .13em;
-  text-align: right;
-  text-transform: uppercase;
-}
-
-.ra-stage-mark span {
-  padding: 0 5px;
-  color: var(--ra-gold);
-}
-
 .ra-stage-meta {
   display: flex;
   align-items: center;
@@ -639,12 +624,6 @@
   .ra-product-shadow {
     bottom: 30%;
     width: 34%;
-  }
-
-  .ra-stage-mark {
-    align-self: flex-end;
-    margin: 0 8px;
-    font-size: .58rem;
   }
 
   .ra-stage-meta {
