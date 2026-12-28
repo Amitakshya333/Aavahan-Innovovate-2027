@@ -222,7 +222,10 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const load = url => new Promise((ok, no) => loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); ok(t); }, undefined, no));
   const hd = url => phone ? url : url.replace(/\.webp$/, '@2x.webp');
   // The map is what people zoom into: phones with a sharp screen and room for a 4096px texture get the full-size painting too.
-  const mapHd = url => (!phone || (devicePixelRatio >= 2 && renderer.capabilities.maxTextureSize >= 4096)) ? url.replace(/\.webp$/, '@2x.webp') : url;
+  // Desktop GPUs that take 8K textures get the native 5120px AI upscale (@3x).
+  const maxTex = renderer.capabilities.maxTextureSize;
+  const mapHd = url => !phone && maxTex >= 8192 ? url.replace(/\.webp$/, '@3x.webp')
+    : (!phone || (devicePixelRatio >= 2 && maxTex >= 4096)) ? url.replace(/\.webp$/, '@2x.webp') : url;
   const [tableTex, litTex] = await Promise.all([load(mapHd(assets.table)).catch(() => load(assets.table)), load(hd(assets.illuminated)).catch(() => load(assets.illuminated)).catch(() => null)]);
   const texStone = stoneTexture(rnd), texRoof = roofTexture(rnd), texDot = softDot();
   // Average map colour in a ring around a pin (map %), so a palace's base can take on its land's tone.
