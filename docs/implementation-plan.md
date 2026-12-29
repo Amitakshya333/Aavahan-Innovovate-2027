@@ -6,18 +6,18 @@ Both items left need something from outside the code: real content from the orga
 
 | # | Work | Size | Main files |
 |---|------|------|-----------|
-| 1 | Real team names on `/team` | S | `website/src/data/teamdata.js`, `website/public/team/members/` |
+| 1 | Real team names on `/team` | S | `src/content/team.js`, `public/team/members/` |
 | 2 | Touch and sound check on real phones | S | none, testing only |
 
 ---
 
 ## 1. Real team names on `/team`
 
-**Problem:** the Royal Archives page on `/team` uses mock data in `data/teamdata.js`: names like "Member One" and the portrait `public/team/members/placeholder.svg`.
+**Problem:** the Royal Archives page on `/team` uses mock data in `src/content/team.js`: names like "Member One" and the portrait `public/team/members/placeholder.svg`.
 
 **Build:**
 1. Collect each member's name, designation and photo from the organisers.
-2. Replace the entries in `data/teamdata.js`. Put the photos in `public/team/members/` as WebP at about 600px wide, and set `objectPosition` per photo.
+2. Replace the entries in `src/content/team.js`. Put the photos in `public/team/members/` as WebP at about 600px wide, and set `objectPosition` per photo.
 3. Never publish invented names. Keep the placeholders until real data arrives.
 
 **Accept:** no "Member One" style names or placeholder portraits remain on `/team`.
