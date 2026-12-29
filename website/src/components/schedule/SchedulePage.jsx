@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import Header from '../Header.jsx';
 import AtmosphereLayer from './AtmosphereLayer.jsx';
 import WarTable from './WarTable.jsx';
+import { webglAllowed } from './mapMath.js';
 import { CONQUEST_ROUTE_D, SCHEDULE_ASSETS, SCHEDULE_DAYS } from '../../data/schedule.js';
 import './schedule.css';
 
@@ -12,7 +13,7 @@ const INTRO_KEY = 'aavahan-schedule-intro-v2';
 
 // 3D war table needs WebGL2; `?webgl=off` forces the flat painted table.
 const canWarTable = (() => {
-  if (new URLSearchParams(window.location.search).get('webgl') === 'off') return false;
+  if (!webglAllowed(window.location.search)) return false;
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
 

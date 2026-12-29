@@ -6,6 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import gsap from 'gsap';
+import { hours, clampPan as clampPanTo } from './mapMath.js';
 
 /**
  * Candlelit war table for the schedule page. The painted table lies flat in 3D with only
@@ -26,11 +27,6 @@ const STYLES = {
   gold: { stone: 0xc4a77a, roof: 0xc9a24a, roof2: 'dome', lamp: 0xffc070, metal: true },
   crimson: { stone: 0xa05a48, roof: 0xb98d48, roof2: 'cone', lamp: 0xffb060, metal: true },
 };
-
-function hours(time) {
-  const t = [...time.matchAll(/(\d+):(\d+)\s*(AM|PM)/g)].map(([, h, m, ap]) => (+h % 12) + (ap === 'PM' ? 12 : 0) + +m / 60);
-  return t.length > 1 ? Math.max(0.5, t[1] - t[0]) : 2;
-}
 
 function seeded(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -553,11 +549,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   }
   // Keep the view on the table: the centre may move only as far as the visible area allows
   // (none at full view), but never fights the rig's own target (a palace near an edge).
-  const clampPan = () => {
-    const d = rig.dist * zoom.to, hh = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), bx = Math.max(0, W / 2 - hh * aspect * 0.95), bz = Math.max(0, H / 2 - hh * 1.1);
-    const ax = Math.min(Math.max(rig.tx + pan.tx, Math.min(-bx, rig.tx)), Math.max(bx, rig.tx)), az = Math.min(Math.max(rig.tz + pan.tz, Math.min(-bz, rig.tz)), Math.max(bz, rig.tz));
-    pan.tx = ax - rig.tx; pan.tz = az - rig.tz;
-  };
+  const clampPan = () => { Object.assign(pan, clampPanTo({ rig, pan, dist: rig.dist * zoom.to, fov: camera.fov, aspect, W, H })); };
   // Touch: one finger scrolls the page until the map is zoomed in, then it pans the map.
   const syncTouch = () => { canvas.style.touchAction = zoom.to < 0.97 ? 'none' : 'pan-y'; };
   const resetZoom = () => { zoom.to = 1; pan.tx = pan.tz = 0; syncTouch(); };
