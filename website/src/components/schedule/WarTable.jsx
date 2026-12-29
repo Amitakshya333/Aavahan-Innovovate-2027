@@ -29,11 +29,20 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
         const spot = {};
         const tagSpot = {};
         x.onFrame((project, projectEvent) => {
+          // In the overview a pin past the side of a narrow screen is held at that edge with an
+          // arrow pointing out toward its kingdom, so every day can still be picked.
+          const box = mapRef.current, id = box?.dataset.active, bw = box?.clientWidth || 0;
           for (const d of days) {
             const el = pinRefs.current[d.id]; if (!el) continue;
-            project(d.id, spot); el.style.left = `${spot.x.toFixed(2)}%`; el.style.top = `${spot.y.toFixed(2)}%`;
+            project(d.id, spot);
+            let left = spot.x, side = '';
+            if (!id && bw) {
+              const half = (el.offsetWidth / 2 + 8) / bw * 100;
+              if (left < half) { left = half; side = 'l'; } else if (left > 100 - half) { left = 100 - half; side = 'r'; }
+            }
+            el.style.left = `${left.toFixed(2)}%`; el.style.top = `${spot.y.toFixed(2)}%`;
+            if (el.dataset.edge !== side) { if (side) el.dataset.edge = side; else delete el.dataset.edge; }
           }
-          const box = mapRef.current, id = box?.dataset.active;
           if (box && id) { project(id, spot); box.style.setProperty('--fx', `${spot.x.toFixed(1)}%`); box.style.setProperty('--fy', `${spot.y.toFixed(1)}%`); }
           const tag = tagRef.current, ev = tag?.dataset.ev;
           if (tag) {
@@ -47,7 +56,7 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
       .catch(err => { if (!gone) { console.warn('War table 3D off:', err); cbs.current.onFail?.(); } });
     return () => {
       gone = true; m?.dispose(); map.current = null;
-      for (const d of days) { const el = pinRefs.current[d.id]; if (el) { el.style.left = `${d.pin.x}%`; el.style.top = `${d.pin.y}%`; } }
+      for (const d of days) { const el = pinRefs.current[d.id]; if (el) { el.style.left = `${d.pin.x}%`; el.style.top = `${d.pin.y}%`; delete el.dataset.edge; } }
       mapRef.current?.style.removeProperty('--fx'); mapRef.current?.style.removeProperty('--fy');
     };
     // Scene is built once per mount.

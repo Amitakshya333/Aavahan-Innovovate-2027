@@ -358,6 +358,13 @@
 .sch-stage.is-open .sch-pin.subdued:hover, .sch-stage.is-open .sch-pin.subdued:focus-visible { opacity: 1; }
 .sch-stage.is-open .sch-pin.subdued:hover .sch-pin-label, .sch-stage.is-open .sch-pin.subdued:focus-visible .sch-pin-label { opacity: 1; }
 .sch-pin:focus-visible { outline: 1px solid var(--gold); outline-offset: 5px; }
+/* A pin held at the screen edge points out toward where its kingdom really lies. */
+.sch-pin[data-edge]::after {
+  content: ''; position: absolute; top: 14px; width: 0; height: 0;
+  border: 7px solid transparent; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+}
+.sch-pin[data-edge="l"]::after { right: 100%; margin-right: -2px; border-right-color: var(--gold); border-left-width: 0; }
+.sch-pin[data-edge="r"]::after { left: 100%; margin-left: -2px; border-left-color: var(--gold); border-right-width: 0; }
 .sch-pin-emblem {
   position: relative;
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.72));
