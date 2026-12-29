@@ -225,19 +225,15 @@ With reduced motion on, the scenes are drawn once and stay still. Without WebGL,
 
 ## 10. Technical approach
 
-- **One Next.js application** in TypeScript for public, student and admin areas. A separate admin app would duplicate login and components.
-- **Postgres database** with access rules per role, so a coordinator cannot read another event's data even through a direct request.
-- **Hosted services** for sign-in codes, email, images and payments. Exact providers are chosen at the start of build, once decision 2 is settled.
-- **Public pages are cached**, so a social media spike does not reach the database. Seat counts load live.
+- **A static React site built with Vite**, hosted on Vercel. No server or database: event details and settings live in `website/src/content.js`.
+- **Google Forms** for registration and T-shirt orders. Each event page links to its form. Payments, seat limits and the list of entrants are handled in the form and its response sheet.
 - **React** for the whole site.
 - **Three.js** shows each scene picture flat and still, and draws the opening gates, dragon fire, light snow and embers. The pass uses CSS 3D.
 - **GSAP with Lenis** for scroll scenes and smooth scrolling. **Motion** for page changes, pop-ups and buttons.
 - **React Bits** for a few effects, restyled to fit. **AutoAnimate** for filtered lists.
 - **Not used:** React Spring and Anime.js. They repeat what GSAP and Motion already do.
 
-**Main records:** Profile, Category, Event, Schedule slot, Team, Team member, Registration, Payment, Check-in, Sponsor, Organiser, Gallery item, Announcement, Activity log.
-
-**Safeguards:** collect only needed student data, rate-limit sign-in and forms, keep payment screenshots private to admins and delete them after the fest, and put an unguessable code in the QR pass instead of personal data.
+**Safeguards:** the site stores no student data. Google Forms collect only what each event needs, and only the fest team can see the response sheets.
 
 ## 11. Scope
 

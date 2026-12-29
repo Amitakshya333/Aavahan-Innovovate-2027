@@ -21,7 +21,7 @@ const params = new URLSearchParams(location.search);
 const hasGL = (() => { if (params.get('webgl') === 'off') return false; try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
 
 export default function App() {
-  const { fest, demo } = useSite(); useEffect(() => { document.title = 'AAVAHAN × INNOVOVATE 2027 | Beyond the Wall of Ordinary'; return () => document.documentElement.classList.remove('locked'); }, []);
+  const { fest } = useSite(); useEffect(() => { document.title = 'AAVAHAN × INNOVOVATE 2027 | Beyond the Wall of Ordinary'; return () => document.documentElement.classList.remove('locked'); }, []);
   const canvas = useRef(null), lenis = useRef(null), [stage, setStage] = useState(null), [failed, setFailed] = useState(!hasGL);
   const [filter, setFilter] = useState({ kingdom: 'all', q: '' }), [event, setEvent] = useState(null), [register, setRegister] = useState(false), full = !calm && !failed;
   // First visit: the astrolabe intro (stage/astrolabe.js) plays before the hero. Decided once, at mount.
@@ -56,7 +56,7 @@ export default function App() {
     {full && <canvas ref={canvas} className={`stage ${stage ? 'ready' : ''}`} aria-hidden="true" />}
     {intro && full && <button className="intro-skip" type="button">Skip intro</button>}
     <Header ui={ui} full={full} />
-    {fest.notice && <p className={`ribbon ${demo ? 'demo' : ''}`}>{fest.notice}</p>}
+    {fest.notice && <p className="ribbon">{fest.notice}</p>}
     <main>
       {full ? <Journey stage={stage} ui={ui} intro={intro} /> : <StillHome ui={ui} />}
       <Events filter={filter} setFilter={setFilter} ui={ui} />

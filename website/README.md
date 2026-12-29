@@ -1,23 +1,20 @@
 # AAVAHAN × INNOVOVATE 2027 website
 
-The whole site: home page, event pages, sign-in, registration, teams, UPI payment, passes, T-shirt orders and the Fest office for staff.
+The whole site: home page, events, event pages, schedule, team, gallery, T-shirt, about, contact and policies. It is fully static: there is no server or database. Registration and T-shirt orders go through Google Forms.
 
     npm install
-    npm run demo     # http://localhost:5175  sample data, erased when it stops
-    npm run dev      # http://localhost:5174  real data, kept in ./data
+    npm run dev      # http://localhost:5174
+    npm run build    # static site in dist/
+    npm run preview  # serves dist/ on http://localhost:5174
     npm test
-
-On this computer sign-in codes appear on screen, and `admin@fest.test` is an admin. Neither is true in production.
 
 ## The interface
 
-**Home** (`/`) — a single scroll journey. One fixed Three.js canvas paints every scene behind the page: the castle wall and gates, the bridge between the kingdoms, the dragon at the end. Embers drift. The hero shows both title logos, the dates and a countdown; scrolling flies the camera, and choosing a kingdom flies into it and opens that kingdom's panel. Then the events grid, the royal pass (a CSS 3D card that flips to a QR code), the T-shirt section, and the dragon finale with the footer.
+**Home** (`/`) — a single scroll journey. One fixed Three.js canvas paints every scene behind the page: the castle wall and gates, the bridge between the kingdoms, the dragon at the end. Embers drift. The hero shows both title logos, the dates and a countdown; scrolling flies the camera, and choosing a kingdom flies into it and opens that kingdom's panel. Then the events grid, the royal pass (a CSS 3D keepsake card a visitor can put their name on), the T-shirt section, and the dragon finale with the footer.
 
 **Everywhere** — dark obsidian background, Cinzel for titles and numbers, Hanken Grotesk for text. Gold is the accent for AAVAHAN; INNOVOVATE switches the accent to ice blue. Buttons are cut-corner gold or ghost dark; touch targets are at least 44 px.
 
-**Student pages** — a quiet centred column (wider where needed) over a scene banner: sign-in by email code, details, team invites by link, payment (UPI ID, transaction ID, screenshot), dashboard, T-shirt order. Status is always a badge: green for confirmed and paid, amber for due and forming, blue for checking, red for rejected.
-
-**Fest office** (`/admin`) — a sidebar layout for staff: overview stats, check-in with a camera QR scanner, payment review with the screenshot beside the facts, registrations, events, T-shirt orders, staff and settings.
+**Event pages** (`/event/<name>`) — description, rules, team size, fee, prize, place, time and coordinator, with a Register button that opens the event's Google Form in a new tab.
 
 **Royal Archives** (`/team`) — choose the AAVAHAN or INNOVOVATE chronicle to view its mock council, society heads, members and guardians. The page uses the existing transparent assets in `public/teamassets/`, with responsive site-scene backgrounds when dedicated archive backgrounds are not available.
 
@@ -25,37 +22,35 @@ On this computer sign-in codes appear on screen, and `admin@fest.test` is an adm
 
 ## Before opening registration
 
-In the Fest office (`/admin`):
+All of it is in `src/content.js`:
 
-1. **Settings:** add the UPI ID and account name. Pay a small real amount once to check it.
-2. **Events:** set team size, fees, seats, rules and coordinators, then change each status to Open.
-3. **Settings:** add contact details, terms and refund rules. Fix the date.
-4. **Staff:** give access to coordinators and the registration desk.
-5. **Settings:** turn on "Registration is open".
+1. Fill `FORMS` with the Google Form for each kingdom. An event with its own form sets `form` in `DETAILS`.
+2. Fill `DETAILS` for each event: description, rules, team size, fees, prize, place, time and coordinator.
+3. Add contacts, terms and refund rules, and set `FEST.start` for the countdown.
+4. Set `FEST.registrationOpen` to `true`. The Register buttons appear.
 
-## Putting it online
+Commit and push. Vercel rebuilds the site in about a minute.
 
-It needs a server that runs Node 22 or newer all the time, a Postgres database, an email (SMTP) account and a domain with HTTPS. The camera scanner works only over HTTPS.
+Seat limits, payment checks and the list of who registered all live in Google Forms and its response sheet. Ask for the SUIIT roll number in the AAVAHAN form, since the site cannot check it.
 
-1. Set the values listed in `.env.example` on the server.
-2. Run `npm ci`, `npm run build`, then `npm start`. Tables are created on the first start.
-3. Turn on daily database backups. Payment screenshots are stored in the database.
+## Putting it online (Vercel)
 
-`SUIIT_DOMAINS` decides who counts as a SUIIT student. It is `suiit.ac.in`, confirmed by the fest team.
+1. In Vercel, import the GitHub repository and set **Root Directory** to `website`.
+2. Vercel reads `vercel.json`: framework Vite, build `npm run build`, output `dist`. No environment variables are needed.
+3. Add the fest domain under **Settings → Domains**. HTTPS is automatic.
 
-Set `TRUST_PROXY=1` only when a hosting proxy sits in front of the site.
+Every push to `main` deploys to production; other branches get preview links. `vercel.json` also sends every address to `index.html` so links like `/event/hackverse-3-0` open directly, and sets the security headers.
 
 ## Where things are
 
 | To change | Edit |
 |---|---|
-| Events, fees, dates, payment, T-shirt, contacts | Fest office, not code |
-| Kingdoms, groups and their labels on the scenes | `src/data.js` |
+| Event details, fees, forms, dates, T-shirt, contacts, policies | `src/content.js` |
+| Event names, kingdoms, groups and their labels on the scenes | `src/data.js` |
 | Colours, spacing, fonts | `src/style.css`, `src/chamber.css` |
 | 3D scenes | `src/stage` |
-| Student pages, staff pages | `src/pages` |
-| Rules for registration and payment | `server/app.js`, tests in `test` |
-| Database tables | `server/schema.sql` |
+| Pages | `src/pages` |
+| Hosting, redirects, headers | `vercel.json` |
 | Scene pictures | Replace the JPG (3072 px wide) in `../assets/scenes`, then run `node scenes.mjs` |
 | Logos | Replace the JPG (3072 px wide) in `../assets/logos`, then run `node prep.mjs` |
 

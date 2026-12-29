@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
-  // Lets a temporary tunnel (e.g. Cloudflare quick tunnel) show the local demo to someone else.
-  server: { allowedHosts: ['.trycloudflare.com', '.lhr.life', '.loca.lt'] },
+  // 5174 keeps clear of the prototype on 5173. allowedHosts lets a temporary tunnel (e.g. Cloudflare quick tunnel) show the local site to someone else.
+  server: { port: 5174, allowedHosts: ['.trycloudflare.com', '.lhr.life', '.loca.lt'] },
+  preview: { port: 5174 },
 });
