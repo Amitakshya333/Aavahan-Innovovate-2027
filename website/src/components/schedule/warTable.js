@@ -803,6 +803,13 @@ export async function createWarTable(canvas, { days, route, assets, phone, calm 
   return {
     build, setActive, setHover, setFocusEvent, project, projectEvent, resetZoom, setInset,
     zoomBy(f) { zoomAt(f); },
+    /** True once the user has zoomed in past the rig's own framing. */
+    zoomed: () => zoom.to < 0.97,
+    /** Pan by a share of the visible width (x right, y down); the view eases there and stays on the table. */
+    panBy(x, y) {
+      const hh = rig.dist * zoom.to * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), step = hh * 2 * aspect * 0.08;
+      pan.tx += x * step; pan.tz += y * step; clampPan();
+    },
     onSwipe(fn) { onSwipe = fn; },
     onFrame(cb) { frameCb = cb; lastCam = ''; },
     onPick(cb) { onPick = cb; }, onHover(cb) { onHover = cb; },

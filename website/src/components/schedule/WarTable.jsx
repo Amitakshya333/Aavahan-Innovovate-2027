@@ -66,9 +66,16 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
       if (e.key === '+' || e.key === '=') map.current?.zoomBy(0.8);
       else if (e.key === '-' || e.key === '_') map.current?.zoomBy(1.25);
       else if (e.key === '0') map.current?.resetZoom();
+      else {
+        // W A S D always pan; arrows pan only while zoomed in, otherwise they change the day.
+        const dir = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+        if (!dir || (e.key.startsWith('Arrow') && !map.current?.zoomed())) return;
+        e.preventDefault(); map.current?.panBy(...dir);
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Capture runs before the page's own arrow handler, which skips keys already used here.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [ready]);
 
   return <>

@@ -133,7 +133,7 @@ export default function SchedulePage() {
     if (!active) return;
     const onKey = (e) => {
       if (e.key === 'Escape') return closeDay();
-      if (e.target.closest?.('input, textarea, select')) return;
+      if (e.defaultPrevented || e.target.closest?.('input, textarea, select')) return;
       if (e.key === 'ArrowLeft' && prevDay) stepDay(prevDay);
       if (e.key === 'ArrowRight' && nextDay) stepDay(nextDay);
     };
