@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import gsap from 'gsap';
 import { hours, clampPan as clampPanTo } from './mapMath.js';
+import { rumble } from '../../sfx.js';
 
 /**
  * Candlelit war table for the schedule page. The painted table lies flat in 3D with only
@@ -595,6 +596,7 @@ export async function createWarTable(canvas, { days, route, assets, phone, calm 
     gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
     tween.to(us, { grow: 1, duration: 2.1, ease: 'power3.out', stagger: 0.09, delay });
     tween.fromTo(k.rumble, { v: 1 }, { v: 0, duration: 2.4, ease: 'power2.in', delay });
+    tween.delayedCall(delay, rumble);
     tween.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.7 });
     tween.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 2.1 });
     tween.to(k.anchor, { v: 1, duration: 1, delay, ease: 'power2.inOut' });

@@ -6,6 +6,7 @@ import Header from '../Header.jsx';
 import AtmosphereLayer from './AtmosphereLayer.jsx';
 import WarTable from './WarTable.jsx';
 import { webglAllowed } from './mapMath.js';
+import { rustle } from '../../sfx.js';
 import { CONQUEST_ROUTE_D, SCHEDULE_ASSETS, SCHEDULE_DAYS } from '../../data/schedule.js';
 import './schedule.css';
 
@@ -120,6 +121,8 @@ export default function SchedulePage() {
   // Direction of travel between days drives the swipe animations (-1 back, 1 forward, 0 from the overview).
   const [travel, setTravel] = useState({ idx: activeIndex, dir: 0 });
   if (travel.idx !== activeIndex) setTravel({ idx: activeIndex, dir: travel.idx < 0 || activeIndex < 0 ? 0 : activeIndex > travel.idx ? 1 : -1 });
+  // The decree turns like parchment when travelling from one day to another (sound only with the music on).
+  useEffect(() => { if (travel.dir) rustle(); }, [travel]);
   const dir = travel.dir;
   useEffect(() => { setFocusEv(null); }, [activeId]);
 
