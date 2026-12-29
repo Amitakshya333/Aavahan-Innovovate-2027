@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { calm } from '../../lib/motion.js';
 
 /**
  * WebGL war table behind the HTML pins. Pins stay real buttons; each frame the
@@ -14,7 +15,7 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
   useEffect(() => {
     let gone = false, m;
     import('./warTable.js')
-      .then(mod => mod.createWarTable(canvas.current, { days, route, assets, phone }))
+      .then(mod => mod.createWarTable(canvas.current, { days, route, assets, phone, calm }))
       .then(x => {
         if (gone) return x.dispose();
         m = map.current = x;

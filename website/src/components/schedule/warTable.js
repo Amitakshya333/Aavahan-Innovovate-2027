@@ -199,7 +199,11 @@ gl_FragColor.rgb = mix(fadeTo, gl_FragColor.rgb, mapEdge(vMapUv));`);
   return mat;
 }
 
-export async function createWarTable(canvas, { days, route, assets, phone }) {
+export async function createWarTable(canvas, { days, route, assets, phone, calm = false }) {
+  // Reduced motion: every tween lands at once (no camera glide, palace rise, rumble or grit),
+  // and the ember, marching dashes and pointer parallax rest. Controls still work.
+  const still = v => ({ ...v, duration: 0, delay: 0, stagger: 0 });
+  const tween = calm ? { to: (t, v) => gsap.to(t, still(v)), fromTo: (t, a, b) => gsap.fromTo(t, a, still(b)), delayedCall: () => null } : gsap;
   const rnd = seeded(2027);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(BG);
@@ -524,7 +528,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   Object.assign(rig, overview(), { dist: overview().dist * 1.18, tilt: 0.3 });
   const moveRig = (to, duration = 1.8, arc = 0) => {
     rigTween?.kill(); const from = { ...rig }, prog = { p: 0 };
-    rigTween = gsap.to(prog, { p: 1, duration, ease: 'power2.inOut', onUpdate: () => {
+    rigTween = tween.to(prog, { p: 1, duration, ease: 'power2.inOut', onUpdate: () => {
       const p = prog.p, lift = Math.sin(p * Math.PI);
       for (const key of Object.keys(to)) rig[key] = from[key] + (to[key] - from[key]) * p;
       rig.dist += lift * arc; rig.tilt -= lift * Math.min(0.25, arc * 0.05);
@@ -566,7 +570,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const next = { top: to.top || 0, right: to.right || 0, bottom: to.bottom || 0 };
     const moved = next.top !== insetTo.top || next.right !== insetTo.right || next.bottom !== insetTo.bottom;
     Object.assign(insetTo, next);
-    insetTween?.kill(); insetTween = gsap.to(inset, { ...next, duration: 0.9, ease: 'power3.inOut' });
+    insetTween?.kill(); insetTween = tween.to(inset, { ...next, duration: 0.9, ease: 'power3.inOut' });
     // A palace already in view re-frames for the new free space (e.g. the side panel opening on resize).
     if (moved && activeId && !rigTween?.isActive()) { bakeZoom(); moveRig(focusOn(activeId), 0.9); }
   };
@@ -589,12 +593,12 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     if (k.up) return; k.up = true;
     const us = k.risers.map(r => r.userData);
     gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
-    gsap.to(us, { grow: 1, duration: 2.1, ease: 'power3.out', stagger: 0.09, delay });
-    gsap.fromTo(k.rumble, { v: 1 }, { v: 0, duration: 2.4, ease: 'power2.in', delay });
-    gsap.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.7 });
-    gsap.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 2.1 });
-    gsap.to(k.anchor, { v: 1, duration: 1, delay, ease: 'power2.inOut' });
-    gsap.delayedCall(delay + 0.1, () => {
+    tween.to(us, { grow: 1, duration: 2.1, ease: 'power3.out', stagger: 0.09, delay });
+    tween.fromTo(k.rumble, { v: 1 }, { v: 0, duration: 2.4, ease: 'power2.in', delay });
+    tween.to(us, { on: 1, duration: 0.5, ease: 'power1.in', stagger: { each: 0.12, from: 'random' }, delay: delay + 1.7 });
+    tween.to(k.flags.map(f => f.userData), { up: 1, duration: 1.1, ease: 'power2.out', stagger: 0.15, delay: delay + 2.1 });
+    tween.to(k.anchor, { v: 1, duration: 1, delay, ease: 'power2.inOut' });
+    tween.delayedCall(delay + 0.1, () => {
       for (let i = 0; i < (phone ? 30 : 80); i++) { const a = rnd() * 6.28, r = (0.32 + rnd() * 0.12) * P; spawn(k.c.x + Math.cos(a) * r, 0.02, k.c.z + Math.sin(a) * r, Math.cos(a) * (0.1 + rnd() * 0.35), 0.2 + rnd() * 0.5, Math.sin(a) * (0.1 + rnd() * 0.35), 0.8 + rnd() * 0.6, 0.26, 0.2, 0.14, 0.97, -1.6); }
     });
   }
@@ -602,16 +606,16 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     if (!k.up) return; k.up = false;
     const us = k.risers.map(r => r.userData);
     gsap.killTweensOf(us); gsap.killTweensOf(k.flags.map(f => f.userData));
-    gsap.to(us, { on: 0, hl: 0, duration: 0.25 });
-    gsap.to(k.flags.map(f => f.userData), { up: 0, duration: 0.3 });
-    gsap.to([...us].reverse(), { grow: 0, duration: 0.8, ease: 'power2.in', stagger: 0.03, delay: 0.1 });
-    gsap.fromTo(k.rumble, { v: 0.6 }, { v: 0, duration: 1.1, delay: 0.1 });
-    gsap.to(k.anchor, { v: 0, duration: 0.7, ease: 'power2.inOut' });
+    tween.to(us, { on: 0, hl: 0, duration: 0.25 });
+    tween.to(k.flags.map(f => f.userData), { up: 0, duration: 0.3 });
+    tween.to([...us].reverse(), { grow: 0, duration: 0.8, ease: 'power2.in', stagger: 0.03, delay: 0.1 });
+    tween.fromTo(k.rumble, { v: 0.6 }, { v: 0, duration: 1.1, delay: 0.1 });
+    tween.to(k.anchor, { v: 0, duration: 0.7, ease: 'power2.inOut' });
   }
   let built = false;
   function build(fast) {
     if (built) return; built = true;
-    gsap.to(routeState, { p: 1, duration: fast ? 1.2 : 2.8, ease: 'power1.inOut', onUpdate: applyRoute });
+    tween.to(routeState, { p: 1, duration: fast ? 1.2 : 2.8, ease: 'power1.inOut', onUpdate: applyRoute });
     moveRig(activeId ? focusOn(activeId) : overview(), fast ? 1.4 : 2.6);
   }
   function setActive(id) {
@@ -619,9 +623,9 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const prev = activeId && clusters.get(activeId); activeId = id && clusters.has(id) ? id : null;
     setFocusEvent(null); bakeZoom();
     if (prev) lower(prev);
-    gsap.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
-    gsap.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
-    gsap.to(courtState, { v: 0, duration: 0.3 });
+    tween.to(tableMat.color, { r: TABLE * (activeId ? 0.82 : 1), g: TABLE * (activeId ? 0.82 : 1), b: TABLE * (activeId ? 0.82 : 1), duration: 0.8 });
+    tween.to(litMat, { opacity: activeId ? 0.14 : 0, duration: 1 });
+    tween.to(courtState, { v: 0, duration: 0.3 });
     if (!activeId) { gsap.killTweensOf(dayMark.material); dayMark.material.opacity = 0; trail.visible = false; routeMat.uniforms.segA.value = routeMat.uniforms.segB.value = -1; aimShadow(null); moveRig(overview(), 1.6); return; }
     const k = clusters.get(activeId); aimShadow(k.c);
     trail.visible = true;
@@ -633,17 +637,17 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
     const uTo = routeAt(k.c), uFrom = prev ? routeAt(prev.c) : Math.max(0, uTo - 0.12), lo = Math.min(uFrom, uTo), hi = Math.max(uFrom, uTo);
     routeMat.uniforms.segA.value = lo * routeLen; routeMat.uniforms.segB.value = hi * routeLen; routeMat.uniforms.segDir.value = uTo >= uFrom ? 1 : -1;
     const near = 0.5 * P / routeLen; leg.from = uFrom; leg.to = uTo + (uFrom < uTo ? -near : near);
-    gsap.to(dayMark.material, { opacity: 0.9, duration: 0.3, delay: 0.55 });
+    tween.to(dayMark.material, { opacity: 0.9, duration: 0.3, delay: 0.55 });
     const hop = prev ? Math.min(6, prev.c.distanceTo(k.c) * 0.7 + 1.5) : 0;
     moveRig(focusOn(activeId), prev ? 2.1 : 1.8, hop);
     raise(k, prev ? 0.9 : 0.5);
-    gsap.to(courtState, { v: 1, duration: 1.4, delay: prev ? 2.6 : 2.2 });
+    tween.to(courtState, { v: 1, duration: 1.4, delay: prev ? 2.6 : 2.2 });
   }
   function setHover(id) { hoverId = id; }
   function setFocusEvent(i) {
     focusEv = i ?? null; const k = activeId && clusters.get(activeId); if (!k) return;
-    gsap.to(k.focus, { v: focusEv === null ? 0 : 1, duration: 0.35 });
-    k.events.forEach(r => gsap.to(r.userData, { hl: r.userData.ev === focusEv ? 1 : 0, duration: 0.35 }));
+    tween.to(k.focus, { v: focusEv === null ? 0 : 1, duration: 0.35 });
+    k.events.forEach(r => tween.to(r.userData, { hl: r.userData.ev === focusEv ? 1 : 0, duration: 0.35 }));
   }
 
   // Pointer: parallax, picking kingdoms in the overview, and towers once a palace is up.
@@ -653,7 +657,7 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
   const pickTower = () => { const k = activeId && clusters.get(activeId); if (!k || !k.up) return null; const meshes = []; k.events.forEach(r => r.traverse(o => o.isMesh && meshes.push(o))); return ray.intersectObjects(meshes, false)[0]?.object.userData.ev ?? null; };
   const pickDay = () => ray.intersectObjects(pickables, false)[0]?.object.userData.day || null;
   const move = e => {
-    const r = canvas.getBoundingClientRect(); parallax.x = ((e.clientX - r.left) / r.width - 0.5) * 2; parallax.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    if (!calm) { const r = canvas.getBoundingClientRect(); parallax.x = ((e.clientX - r.left) / r.width - 0.5) * 2; parallax.y = ((e.clientY - r.top) / r.height - 0.5) * 2; }
     aim(e); const ev = pickTower(), id = ev === null && !activeId ? pickDay() : null;
     if (ev !== evHover) { evHover = ev; onEventHover(ev); }
     if (id !== pickHover) { pickHover = id; onHover(id); }
@@ -743,8 +747,8 @@ export async function createWarTable(canvas, { days, route, assets, phone }) {
 
   function loop() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    tableMat.userData.sea.value = t; routeMat.uniforms.time.value = t;
-    if (trail.visible) {
+    tableMat.userData.sea.value = calm ? 0 : t; routeMat.uniforms.time.value = calm ? 0 : t;
+    if (trail.visible && !calm) {
       const f = (t * 0.4) % 1, u = leg.from + (leg.to - leg.from) * f; curve.getPointAt(Math.min(1, Math.max(0, u)), w3);
       trail.position.set(w3.x, 0.04, w3.z); const fade = Math.min(1, f * 6, (1 - f) * 6);
       trail.scale.setScalar(Math.max(0.001, fade)); emberGlow.material.opacity = 0.85 * fade * (0.85 + 0.15 * Math.sin(t * 9));
