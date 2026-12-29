@@ -704,6 +704,22 @@ export async function createWarTable(canvas, { days, route, assets, phone, calm 
   const click = e => { if (suppressClick) return; aim(e); const ev = pickTower(); if (ev !== null) return onEventPick(ev); const id = pickDay(); if (id && id !== activeId) onPick(id); };
   if (!phone) { canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerleave', leave); }
   canvas.addEventListener('click', click);
+  // Double-click or double-tap zooms toward that point; at full zoom it zooms back out.
+  const zoomHere = (x, y) => {
+    if (zoom.to <= ZOOM_IN + 1e-3) { resetZoom(); return; }
+    const r = canvas.getBoundingClientRect(); zoomAt(0.6, ((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+  };
+  let lastPointer = 'mouse', tap = null, lastTap = null;
+  const dbl = e => { if (lastPointer !== 'touch') zoomHere(e.clientX, e.clientY); };
+  const tapDown = e => { lastPointer = e.pointerType; if (e.pointerType === 'touch' && e.isPrimary) tap = { x: e.clientX, y: e.clientY }; };
+  const tapUp = e => {
+    if (e.pointerType !== 'touch' || !tap || touches.size > 1) { tap = null; return; }
+    const still = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10, now = performance.now(); tap = null;
+    if (!still) { lastTap = null; return; }
+    if (lastTap && now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) { lastTap = null; zoomHere(e.clientX, e.clientY); }
+    else lastTap = { x: e.clientX, y: e.clientY, t: now };
+  };
+  canvas.addEventListener('dblclick', dbl); canvas.addEventListener('pointerdown', tapDown); canvas.addEventListener('pointerup', tapUp);
 
   // Wheel zooms toward the cursor; at either limit the wheel scrolls the page as usual.
   const wheel = e => {
@@ -816,7 +832,7 @@ export async function createWarTable(canvas, { days, route, assets, phone, calm 
     onEventHover(cb) { onEventHover = cb; }, onEventPick(cb) { onEventPick = cb; },
     dispose() {
       renderer.setAnimationLoop(null); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run);
-      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('pointerdown', dDown); canvas.removeEventListener('pointermove', dMove); canvas.removeEventListener('pointerup', dUp); canvas.removeEventListener('pointercancel', dUp);
+      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('click', click); canvas.removeEventListener('dblclick', dbl); canvas.removeEventListener('pointerdown', tapDown); canvas.removeEventListener('pointerup', tapUp); canvas.removeEventListener('wheel', wheel); canvas.removeEventListener('pointerdown', dDown); canvas.removeEventListener('pointermove', dMove); canvas.removeEventListener('pointerup', dUp); canvas.removeEventListener('pointercancel', dUp);
       canvas.removeEventListener('pointerdown', tDown); canvas.removeEventListener('pointermove', tMove); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) canvas.removeEventListener(ev, tUp);
       emberGlow.material.dispose(); routeMat.dispose(); routeGeo.dispose(); gsap.killTweensOf(dayMark.material); trailGeometry.dispose(); trailMaterial.dispose(); dayMark.geometry.dispose(); dayMark.material.dispose(); rigTween?.kill(); insetTween?.kill(); gsap.killTweensOf([routeState, tableMat.color, litMat, courtState]);
       clusters.forEach(k => gsap.killTweensOf([k.anchor, k.focus, k.rumble, ...k.risers.map(r => r.userData), ...k.flags.map(f => f.userData)]));
