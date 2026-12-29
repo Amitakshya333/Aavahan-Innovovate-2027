@@ -8,19 +8,23 @@ The first idea, the clockwork schedule map, has shipped as the 3D war table on `
 
 Order to build, cheapest and safest first:
 
-| # | Animation | Size | Main files |
-|---|-----------|------|-----------|
-| A | Credits-style reveals | S | new `components/Reveal.jsx`, `chamber.css`, `pages/fest.jsx`, `Finale.jsx` |
-| B | Event tiles flip up on filter | S | `components/Events.jsx`, `style.css` |
-| C | Sigil locks into place on the pass | S | `components/RoyalPass.jsx`, `components/Sigil.jsx` |
-| D | Brass iris page transition | M | `Root.jsx`, new `components/Iris.jsx` |
-| E | Astrolabe intro on the home hero | L | `stage/film.js` or new `stage/astrolabe.js`, `stage/index.js`, `components/Journey.jsx` |
+| # | Animation | Size | Main files | Status |
+|---|-----------|------|-----------|--------|
+| 0 | Shared groundwork | S | new `lib/motion.js`, new `sfx.js`, `App.jsx` | Done |
+| A | Credits-style reveals | S | new `components/Reveal.jsx`, `chamber.css`, `pages/fest.jsx`, `Finale.jsx` | Done, except the team credits roll |
+| B | Event tiles flip up on filter | S | `components/Events.jsx`, `style.css` | Done |
+| C | Sigil locks into place on the pass | S | `components/RoyalPass.jsx`, `components/Sigil.jsx` | Done |
+| E | Astrolabe intro on the home hero | L | `stage/film.js` or new `stage/astrolabe.js`, `stage/index.js`, `components/Journey.jsx` | Done |
+
+The only open item is the team credits roll in section A. It needs a list of organiser, team and judge names first.
 
 Each step ships as its own commit. Run `npm test` and `npx vite build` before every push.
 
 ---
 
 ## 0. Shared groundwork (do first)
+
+**Status: done.** `lib/motion.js` exports `calm` and `phone`, `App.jsx` imports `calm` from it, and `sfx.js` exports `tick()` and `clunk()`.
 
 **Problem:** the motion switch `calm` is defined inside `App.jsx`. It is true for `?motion=off` or `prefers-reduced-motion: reduce`, and only the home page sees it. Other pages need it too.
 
@@ -44,6 +48,8 @@ Each step ships as its own commit. Run `npm test` and `npx vite build` before ev
 ---
 
 ## A. Credits-style reveals
+
+**Status: done, except the team credits roll.** `components/Reveal.jsx` is used in `pages/fest.jsx`, `Finale.jsx` and `chamber/ui.jsx`. The organiser, team and judge roll is still open, because there is no list of names yet.
 
 **What:** text arrives like an opening credit. A small sigil fades in beside it, the blur clears, letter spacing tightens from wide to normal, and the opacity rises. The effect is slow and calm, about 1.1 s.
 
@@ -75,6 +81,8 @@ Each step ships as its own commit. Run `npm test` and `npx vite build` before ev
 
 ## B. Event tiles flip up on filter
 
+**Status: done.** `Events.jsx` flips the tiles in view with GSAP and plays `tick()` on every second tile.
+
 **What:** switching the kingdom filter chips (All / AAVAHAN / INNOVOVATE) in `Events.jsx` makes the event tiles turn up from the board like map tiles hinged at their bottom edge. Each tile ticks softly.
 
 **Now:** `Events.jsx` uses `useAutoAnimate` (`@formkit/auto-animate`) on the list wrapper. That handles add and remove animations, and it will fight a custom flip.
@@ -101,6 +109,8 @@ Each step ships as its own commit. Run `npm test` and `npx vite build` before ev
 
 ## C. Sigil locks into place on the pass
 
+**Status: done.** `Sigil.jsx` turns `sigil-ring` and `sigil-core` in opposite directions. `RoyalPass.jsx` adds the clunk and glint for an issued pass (the prop is `issued`, not `issue`).
+
 **What:** when a pass appears, its big sigil turns like an astrolabe ring, slows, overshoots a few degrees and locks with a clunk. Its outer ring and inner core turn in opposite directions.
 
 **Where:** `RoyalPass.jsx`. It is used on `/pass/:token` (`pages/account.jsx`, the real issued pass) and in `Pass.jsx` (sample passes on home).
@@ -123,39 +133,9 @@ Each step ships as its own commit. Run `npm test` and `npx vite build` before ev
 
 ---
 
-## D. Brass iris page transition
-
-**What:** on a route change, a brass iris made of 8 curved blades closes to the centre, holds for about 80 ms while the new page mounts, then opens. The total is about 600 ms, never longer.
-
-**Where:** `Root.jsx`. Route changes come from `wouter`. `Pages()` already watches `path` in an effect that scrolls to the top and focuses `#content`.
-
-**Build:**
-1. Create `components/Iris.jsx`: a fixed, full-screen SVG with `pointer-events: none` and `z-index` above everything.
-   - 8 blades: each a `<path>` arc wedge with a gradient fill from `#3a2c1c` to `#c8a45c` and a thin dark edge stroke, rotated `i * 45°` around the centre.
-   - Exposed API: `close(): Promise` and `open(): Promise`, driven by GSAP.
-   - Closed: each blade rotates `+28°` and scales its wedge inward until the aperture radius is 0.
-   - Open: the reverse.
-2. Intercept navigation:
-   - Wouter's `useLocation` navigation happens on `<Link>` click, so a "close first, then navigate" approach needs a custom navigate.
-   - Simplest robust option: **cover after the change**, not before. When `path` changes in `Pages()`, instantly show the iris closed (`opacity 1`, aperture 0) in the same frame. Then open it over 450 ms once `Suspense` resolves. Use a small `useEffect` in the lazy page or `requestAnimationFrame` × 2.
-   - This avoids delaying navigation and works with the browser's back and forward buttons.
-3. Skip the iris:
-   - on the first load
-   - for hash-only changes (`/#events`)
-   - when going between `/schedule?day=…` states (same path)
-   - when `calm` is true
-   - between admin pages (`/admin/*`)
-4. Optional sound: a soft `tick()` on open.
-
-**Accept:**
-- Navigation is never slower than before. Measure before and after with the Performance panel.
-- No flash of the old page after the iris opens.
-- Focus still moves to `#content`.
-- Screen readers see no change: the iris is `aria-hidden`.
-
----
-
 ## E. Astrolabe intro on the home hero
+
+**Status: done.** `stage/astrolabe.js` is a scene in `stage/index.js` and plays on the first visit while the film scene loads behind it.
 
 **What:** on the first visit, before the hero title appears:
 - Three bronze rings turn on different axes around a glowing sun disc.
