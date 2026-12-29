@@ -24,5 +24,3 @@ build/
 Thumbs.db
 *.swp
 
-# Old local database from the removed server
-/website/
