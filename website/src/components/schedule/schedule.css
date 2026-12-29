@@ -818,6 +818,9 @@
 @media (max-width: 899px) {
   .sch-page.is-full .sch-map-wrap, .sch-page.is-full .sch-stage.is-open .sch-map-wrap { height: 72svh; min-height: 480px; }
   .sch-page.is-full .sch-head { position: relative; top: auto; left: auto; right: auto; padding: 78px 16px 8px; }
+  /* When a day opens the hidden title folds away, leaving only room for the site header, so the palace moves up. */
+  .sch-page.is-full .sch-head { max-height: 320px; overflow: hidden; transition: opacity .5s ease, transform .6s cubic-bezier(.22, 1, .36, 1), max-height .6s cubic-bezier(.22, 1, .36, 1), padding .6s cubic-bezier(.22, 1, .36, 1); }
+  .sch-page.is-full.is-open .sch-head { max-height: 64px; padding-top: 64px; padding-bottom: 0; transition: opacity .4s ease, transform .5s ease, max-height .6s cubic-bezier(.22, 1, .36, 1), padding .6s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .5s; }
   .sch-page.is-full .sch-map::after { background: linear-gradient(0deg, rgba(11, 12, 14, 0.7), transparent 120px); }
   .sch-page.is-full .sch-map-back { top: 14px; left: 12px; }
   .sch-page.is-full .sch-gl {
