@@ -222,6 +222,21 @@
   font: 500 0.66rem/1 'Cinzel', Georgia, serif; letter-spacing: 0.1em;
 }
 
+/* One-time touch cue in palace view: swipe to travel to the next kingdom. */
+.sch-swipe-hint {
+  position: absolute; left: 50%; bottom: 72px; z-index: 12; margin: 0; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; pointer-events: none; white-space: nowrap;
+  padding: 8px 16px; border-radius: 2px;
+  background: rgba(11, 12, 14, 0.72); border: 1px solid rgba(196, 164, 106, 0.28); color: var(--ivory);
+  font: 500 0.66rem/1 'Cinzel', Georgia, serif; letter-spacing: 0.1em;
+  animation: sch-hint-life 2.5s ease both;
+}
+.sch-swipe-hint span { color: var(--gold); font: 400 1rem/1 Georgia, serif; animation: sch-hint-nudge 1.2s ease-in-out infinite; }
+.sch-swipe-hint span:first-child { animation-direction: reverse; }
+.sch-swipe-hint.is-calm, .sch-swipe-hint.is-calm span { animation: none; }
+@keyframes sch-hint-life { 0% { opacity: 0; transform: translate(-50%, 6px); } 20%, 84% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+@keyframes sch-hint-nudge { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+
 /* Zoom controls (3D only). */
 .sch-zoom {
   position: absolute; right: 14px; top: 50%; z-index: 12; transform: translateY(-50%);
@@ -845,7 +860,7 @@
 .sch-map.is-panning, .sch-map.is-panning * { cursor: grabbing !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sch-smoke, .sch-map-candle, .sch-route-line.drawn, .sch-map-back, .sch-map-pager, .sch-zoom { animation: none !important; }
+  .sch-smoke, .sch-map-candle, .sch-route-line.drawn, .sch-map-back, .sch-map-pager, .sch-zoom, .sch-swipe-hint, .sch-swipe-hint span { animation: none !important; }
   .sch-route-line { stroke-dashoffset: 0; }
   .sch-stage, .sch-map-wrap, .sch-camera, .sch-pin-emblem, .sch-pin-sheen, .sch-focus-light, .sch-route-focus { transition: none !important; }
 }

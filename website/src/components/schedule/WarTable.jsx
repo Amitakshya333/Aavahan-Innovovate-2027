@@ -8,6 +8,8 @@ import { calm } from '../../lib/motion.js';
  * focusEvent links a tower to an event; tagRef is the label that floats above it.
  * Wheel / pinch / the zoom buttons zoom; inset keeps the scene clear of page UI.
  */
+const HINT_KEY = 'schedule-swipe-hint-seen';
+
 export default function WarTable({ days, route, assets, activeId, hoverId, focusEvent, inset, built, fastBuild, phone, pinRefs, mapRef, tagRef, onReady, onFail, onPick, onHover, onEventHover, onEventPick, onSwipe }) {
   const canvas = useRef(null), map = useRef(null), cbs = useRef({}), [ready, setReady] = useState(false);
   cbs.current = { onReady, onFail, onPick, onHover, onEventHover, onEventPick, onSwipe };
@@ -78,8 +80,29 @@ export default function WarTable({ days, route, assets, activeId, hoverId, focus
     return () => window.removeEventListener('keydown', onKey, true);
   }, [ready]);
 
+  // Touch screens: the first time a palace is on screen, a short cue says a swipe travels on.
+  // It waits until the map is in view and the camera has arrived, goes after 2.5 s or when
+  // the day changes, and never shows again in this browser.
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!ready || !activeId || !matchMedia('(pointer: coarse)').matches || localStorage.getItem(HINT_KEY)) return;
+    let wait, hide, shownAt = 0;
+    const seen = () => localStorage.setItem(HINT_KEY, '1'), openedAt = performance.now();
+    const io = new IntersectionObserver(([e]) => {
+      clearTimeout(wait);
+      if (!e.isIntersecting || shownAt) return;
+      wait = setTimeout(() => {
+        io.disconnect(); shownAt = performance.now(); setHint(true);
+        hide = setTimeout(() => { setHint(false); seen(); }, 2500);
+      }, Math.max(0, 1800 - (performance.now() - openedAt)));
+    }, { threshold: 0.6 });
+    io.observe(canvas.current);
+    return () => { io.disconnect(); clearTimeout(wait); clearTimeout(hide); setHint(false); if (shownAt && performance.now() - shownAt > 400) seen(); };
+  }, [ready, activeId]);
+
   return <>
     <canvas ref={canvas} className="sch-gl" aria-hidden="true" />
+    {hint && <p className={`sch-swipe-hint ${calm ? 'is-calm' : ''}`} aria-hidden="true"><span>‹</span> Swipe to travel <span>›</span></p>}
     {ready && (
       <div className="sch-zoom" role="group" aria-label="Map zoom">
         <button onClick={() => map.current?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in (+)">+</button>
